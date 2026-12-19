@@ -1,5 +1,7 @@
 "use server"
 
+import { after } from "next/server"
+
 import { createClient } from "@/lib/supabase/server"
 import { revalidatePath } from "next/cache"
 import { sendBookingConfirmation, sendReviewRequest, sendTeamBookingAlert } from "@/lib/actions/whatsapp"
@@ -155,8 +157,12 @@ export async function createBooking(booking: {
     occasion: OCCASION_LABELS[booking.experience_type] || booking.experience_type,
     total_amount: booking.total_amount,
   }
-  await sendBookingConfirmation(waPayload).catch((err) => console.error("sendBookingConfirmation failed", err))
-  sendTeamBookingAlert(waPayload).catch((err) => console.error("sendTeamBookingAlert failed", err))
+  after(async () => {
+    const results = await Promise.allSettled([sendBookingConfirmation(waPayload), sendTeamBookingAlert(waPayload)])
+    for (const result of results) {
+      if (result.status === "rejected") console.error("Booking notification failed", result.reason)
+    }
+  })
 
   revalidatePath("/protected/bookings")
   revalidatePath("/protected/dashboard")

@@ -74,6 +74,7 @@ async function sendWhatsAppText(toPhone: string, text: string): Promise<boolean>
       method: "POST",
       headers: { "Content-Type": "application/json", "x-api-key": HUB_API_KEY },
       body: JSON.stringify({ toPhone, text }),
+      signal: AbortSignal.timeout(15000),
     })
     if (!res.ok) {
       console.error("WhatsApp send failed", res.status, await res.text().catch(() => ""))

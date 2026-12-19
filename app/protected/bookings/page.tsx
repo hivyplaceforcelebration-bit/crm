@@ -228,7 +228,7 @@ function BookingsPageInner() {
       })
       toast.success("Booking created!")
       setShowNewDialog(false)
-      setForm(defaultForm)
+      setForm({ ...defaultForm, outlet: form.outlet })
       load()
     } catch (e: any) {
       toast.error(e.message || "Failed to create booking")

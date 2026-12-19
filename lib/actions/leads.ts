@@ -1,5 +1,7 @@
 "use server"
 
+import { after } from "next/server"
+
 import { createClient } from "@/lib/supabase/server"
 import { revalidatePath } from "next/cache"
 import { sendBookingConfirmation, sendTeamBookingAlert, sendInvoiceMessage } from "@/lib/actions/whatsapp"
@@ -186,20 +188,20 @@ export async function convertLeadToBooking(
     occasion: OCCASION_LABELS[booking.experience_type] || booking.experience_type,
     total_amount: booking.total_amount,
   }
-  await sendBookingConfirmation(waPayload).catch((err) => console.error("sendBookingConfirmation failed", err))
-  sendTeamBookingAlert(waPayload).catch((err) => console.error("sendTeamBookingAlert failed", err))
-
-  // Converting = paid in full, so an invoice exists immediately - generate
-  // it and send it to the customer. Best-effort, same as the WhatsApp
-  // sends above: never let this fail the conversion itself.
-  createInvoiceFromBooking(newBooking.id)
-    .then(async (invoiceId) => {
-      const invoice = await getInvoice(invoiceId)
-      if (invoice.customer_phone) {
-        await sendInvoiceMessage({ ...invoice, customer_phone: invoice.customer_phone })
-      }
-    })
-    .catch((err) => console.error("invoice generation/send failed", err))
+  after(async () => {
+    const results = await Promise.allSettled([
+      sendBookingConfirmation(waPayload),
+      sendTeamBookingAlert(waPayload),
+      (async () => {
+        const invoiceId = await createInvoiceFromBooking(newBooking.id)
+        const invoice = await getInvoice(invoiceId)
+        if (invoice.customer_phone) await sendInvoiceMessage({ ...invoice, customer_phone: invoice.customer_phone })
+      })(),
+    ])
+    for (const result of results) {
+      if (result.status === "rejected") console.error("Booking conversion follow-up failed", result.reason)
+    }
+  })
 
   revalidatePath("/protected/leads")
   revalidatePath("/protected/bookings")
