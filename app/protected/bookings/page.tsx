@@ -87,6 +87,8 @@ const occasionEmoji: Record<string, string> = {
   other:              "✨",
 }
 
+const foodOptions = ["Regular", "Jain", "Swaminarayan"]
+
 const defaultForm = {
   customer_name: "",
   customer_phone: "",
@@ -101,6 +103,7 @@ const defaultForm = {
   base_amount: 0,
   total_amount: 0,
   special_request: "",
+  foodPreference: "",
   notes: "",
 }
 
@@ -220,7 +223,7 @@ function BookingsPageInner() {
         num_people: form.num_people,
         base_amount: form.base_amount,
         total_amount: form.total_amount,
-        special_request: form.special_request || undefined,
+        special_request: [form.foodPreference && `Food preference: ${form.foodPreference}`, form.special_request].filter(Boolean).join("\n") || undefined,
         notes: form.notes || undefined,
       })
       toast.success("Booking created!")
@@ -336,7 +339,7 @@ function BookingsPageInner() {
                 <div className="grid grid-cols-2 gap-3">
                   <div className="grid gap-1.5">
                     <Label>Outlet *</Label>
-                    <Select value={form.outlet} onValueChange={(v) => setForm((f) => ({ ...f, outlet: v }))}>
+                    <Select value={form.outlet} onValueChange={(outlet) => setForm((f) => ({ ...f, outlet, package_id: "", package_name: "", base_amount: 0, total_amount: 0 }))}>
                       <SelectTrigger><SelectValue /></SelectTrigger>
                       <SelectContent>
                         <SelectItem value="Surat">Surat</SelectItem>
@@ -374,7 +377,7 @@ function BookingsPageInner() {
                   <Select value={form.package_id} onValueChange={handlePackageChange}>
                     <SelectTrigger><SelectValue placeholder="Select package" /></SelectTrigger>
                     <SelectContent>
-                      {packages.filter((p) => p.is_active).map((pkg) => (
+                      {packages.filter((p) => p.is_active && (!p.outlet || p.outlet === form.outlet)).map((pkg) => (
                         <SelectItem key={pkg.id} value={pkg.id}>
                           {pkg.name} — ₹{pkg.base_price.toLocaleString()}
                         </SelectItem>
@@ -393,6 +396,15 @@ function BookingsPageInner() {
                     <Input type="number" value={form.total_amount}
                       onChange={(e) => setForm((f) => ({ ...f, total_amount: parseFloat(e.target.value) || 0 }))} />
                   </div>
+                </div>
+                <div className="grid gap-1.5">
+                  <Label htmlFor="booking-food-preference">Food Preference</Label>
+                  <Select value={form.foodPreference} onValueChange={(foodPreference) => setForm((f) => ({ ...f, foodPreference }))}>
+                    <SelectTrigger id="booking-food-preference"><SelectValue placeholder="Select food preference" /></SelectTrigger>
+                    <SelectContent>
+                      {foodOptions.map((option) => <SelectItem key={option} value={option}>{option}</SelectItem>)}
+                    </SelectContent>
+                  </Select>
                 </div>
                 <div className="grid gap-1.5">
                   <Label>Special Request</Label>
