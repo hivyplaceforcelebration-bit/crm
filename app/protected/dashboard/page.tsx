@@ -87,7 +87,7 @@ export default function DashboardPage() {
             <RefreshCw className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} />
           </Button>
           <Button asChild>
-            <Link href="/protected/bookings">
+            <Link href="/protected/bookings?new=1">
               <Plus className="h-4 w-4 mr-2" />New Booking
             </Link>
           </Button>
@@ -176,7 +176,7 @@ export default function DashboardPage() {
                 <Calendar className="h-8 w-8 mb-2 opacity-30" />
                 <p className="text-sm">No bookings today</p>
                 <Button variant="link" size="sm" asChild>
-                  <Link href="/protected/bookings">Create a booking</Link>
+                  <Link href="/protected/bookings?new=1">Create a booking</Link>
                 </Button>
               </div>
             ) : (
@@ -383,7 +383,7 @@ export default function DashboardPage() {
       {/* Quick Actions */}
       <div className="grid gap-4 md:grid-cols-4">
         {[
-          { href: "/protected/bookings", icon: Plus, color: "bg-emerald-100 text-emerald-600", title: "New Booking", sub: "Create reservation" },
+          { href: "/protected/bookings?new=1", icon: Plus, color: "bg-emerald-100 text-emerald-600", title: "New Booking", sub: "Create reservation" },
           { href: "/protected/leads", icon: Users, color: "bg-blue-100 text-blue-600", title: "Add Lead", sub: "Log new enquiry" },
           { href: "/protected/invoices", icon: IndianRupee, color: "bg-amber-100 text-amber-600", title: "Record Payment", sub: "Collect & receipt" },
           { href: "/protected/marketing", icon: MessageSquare, color: "bg-green-100 text-green-600", title: "Send Campaign", sub: "WhatsApp blast" },
