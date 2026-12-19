@@ -1,5 +1,5 @@
 import type { Invoice } from "@/lib/actions/invoices"
-import { sendInvoicePdf } from "@/lib/actions/whatsapp"
+import { sendInvoicePdf } from "@/lib/whatsapp-hostinger"
 import { renderInvoicePdf } from "@/lib/invoice-pdf"
 import type { Booking } from "@/lib/actions/bookings"
 import type { Outlet } from "@/lib/actions/settings"
