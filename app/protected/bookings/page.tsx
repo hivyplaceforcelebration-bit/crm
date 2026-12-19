@@ -50,7 +50,6 @@ import { Separator } from "@/components/ui/separator"
 import {
   getBookings,
   getBookingStats,
-  createBooking,
   updateBookingStatus,
   updatePaymentStatus,
   deleteBooking,
@@ -212,22 +211,30 @@ function BookingsPageInner() {
     }
     setSaving(true)
     try {
-      await createBooking({
-        customer_name: form.customer_name,
-        customer_phone: form.customer_phone,
-        outlet: form.outlet,
-        booking_date: form.booking_date,
-        time_slot: form.time_slot,
-        table_zone: form.table_zone || undefined,
-        experience_type: form.experience_type,
-        package_id: form.package_id || undefined,
-        package_name: form.package_name || undefined,
-        num_people: form.num_people,
-        base_amount: form.base_amount,
-        total_amount: form.total_amount,
-        special_request: [form.foodPreference && `Food preference: ${form.foodPreference}`, form.special_request].filter(Boolean).join("\n") || undefined,
-        notes: form.notes || undefined,
+      const response = await fetch("/api/bookings", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          customer_name: form.customer_name,
+          customer_phone: form.customer_phone,
+          outlet: form.outlet,
+          booking_date: form.booking_date,
+          time_slot: form.time_slot,
+          table_zone: form.table_zone || undefined,
+          experience_type: form.experience_type,
+          package_id: form.package_id || undefined,
+          package_name: form.package_name || undefined,
+          num_people: form.num_people,
+          base_amount: form.base_amount,
+          total_amount: form.total_amount,
+          special_request: [form.foodPreference && `Food preference: ${form.foodPreference}`, form.special_request].filter(Boolean).join("\n") || undefined,
+          notes: form.notes || undefined,
+        }),
       })
+      if (!response.ok) {
+        const result = await response.json().catch(() => null)
+        throw new Error(result?.error || "The booking could not be saved. Please try again.")
+      }
       setShowNewDialog(false)
       setSearchQuery("")
       setStatusFilter("all")
