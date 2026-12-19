@@ -36,8 +36,8 @@ export function DashboardHeader({ user }: { user: User }) {
     .slice(0, 2)
 
   return (
-    <header className="sticky top-0 z-50 border-b bg-card/85 backdrop-blur-md">
-      <div className="flex h-16 items-center justify-between px-4 md:px-8 gap-4">
+    <header className="sticky top-0 z-40 border-b bg-card/85 backdrop-blur-md">
+      <div className="flex h-14 items-center justify-between px-4 sm:px-6 gap-2">
         {/* Dynamic Logo/Brand Text */}
         <div className="flex items-center gap-2">
           <Coffee className="h-5.5 w-5.5 text-primary" />

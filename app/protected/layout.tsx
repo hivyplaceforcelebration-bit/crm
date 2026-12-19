@@ -1,7 +1,6 @@
 import type React from "react"
 import { redirect } from "next/navigation"
 import { createClient } from "@/lib/supabase/server"
-import { CRMSidebar } from "@/components/crm-sidebar"
 import { DashboardHeader } from "@/components/dashboard-header"
 import { BrandProvider } from "@/hooks/use-brand"
 import { MobileBottomNav } from "@/components/mobile-bottom-nav"
@@ -26,11 +25,10 @@ export default async function ProtectedLayout({
 
   return (
     <BrandProvider>
-      <div className="flex min-h-screen bg-secondary/20">
-        <CRMSidebar />
-        <div className="flex flex-1 flex-col overflow-hidden">
+      <div className="min-h-dvh bg-secondary/30">
+        <div className="mx-auto flex min-h-dvh w-full max-w-6xl flex-col bg-background sm:border-x">
           <DashboardHeader user={user} />
-          <main className="flex-1 overflow-y-auto p-4 pb-24 md:p-8">
+          <main className="min-w-0 flex-1 px-4 pt-5 pb-32 sm:px-6">
             <RoleGate>{children}</RoleGate>
           </main>
         </div>

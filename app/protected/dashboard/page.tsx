@@ -1,5 +1,6 @@
 "use client"
 
+import BookingCalendar from "@/components/weekly-booking-calendar"
 import { useState, useEffect, useCallback } from "react"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
@@ -73,7 +74,7 @@ export default function DashboardPage() {
     : 0
 
   return (
-    <div className="flex-1 space-y-4 p-4 md:p-6 pt-4">
+    <div className="space-y-5">
       {/* Header */}
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
         <div>
@@ -146,6 +147,8 @@ export default function DashboardPage() {
           </CardContent>
         </Card>
       </div>
+
+      <BookingCalendar embedded />
 
       {/* Main Content Grid */}
       <div className="grid gap-4 lg:grid-cols-7">
