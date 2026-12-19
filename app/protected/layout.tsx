@@ -5,6 +5,7 @@ import { CRMSidebar } from "@/components/crm-sidebar"
 import { DashboardHeader } from "@/components/dashboard-header"
 import { BrandProvider } from "@/hooks/use-brand"
 import { MobileBottomNav } from "@/components/mobile-bottom-nav"
+import { Toaster } from "sonner"
 import { RoleGate } from "@/components/role-gate"
 
 export default async function ProtectedLayout({
@@ -34,6 +35,7 @@ export default async function ProtectedLayout({
           </main>
         </div>
         <MobileBottomNav />
+        <Toaster />
       </div>
     </BrandProvider>
   )

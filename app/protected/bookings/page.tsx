@@ -121,6 +121,7 @@ function BookingsPageInner() {
   const [outletFilter, setOutletFilter] = useState("all")
   const [showNewDialog, setShowNewDialog] = useState(false)
   const [saving, setSaving] = useState(false)
+  const [bookingError, setBookingError] = useState("")
   const [form, setForm] = useState(defaultForm)
   // Payment recording
   const [viewingBooking, setViewingBooking] = useState<Booking | null>(null)
@@ -204,8 +205,9 @@ function BookingsPageInner() {
   }
 
   const handleCreate = async () => {
+    setBookingError("")
     if (!form.customer_name || !form.customer_phone || !form.booking_date || !form.time_slot) {
-      toast.error("Please fill in all required fields")
+      setBookingError("Enter the customer name, phone, date, and time slot.")
       return
     }
     setSaving(true)
@@ -226,12 +228,15 @@ function BookingsPageInner() {
         special_request: [form.foodPreference && `Food preference: ${form.foodPreference}`, form.special_request].filter(Boolean).join("\n") || undefined,
         notes: form.notes || undefined,
       })
-      toast.success("Booking created!")
       setShowNewDialog(false)
+      setSearchQuery("")
+      setStatusFilter("all")
+      if (activeCity === "all") setOutletFilter(form.outlet)
+      toast.success("Booking created!")
       setForm({ ...defaultForm, outlet: form.outlet })
       load()
-    } catch (e: any) {
-      toast.error(e.message || "Failed to create booking")
+    } catch (error) {
+      setBookingError(error instanceof Error ? error.message : "The booking could not be saved. Please try again.")
     } finally {
       setSaving(false)
     }
@@ -311,7 +316,11 @@ function BookingsPageInner() {
           <Button variant="outline" size="icon" onClick={load} disabled={loading}>
             <RefreshCw className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} />
           </Button>
-          <Dialog open={showNewDialog} onOpenChange={setShowNewDialog}>
+          <Dialog open={showNewDialog} onOpenChange={(open) => {
+            if (!open && saving) return
+            setBookingError("")
+            setShowNewDialog(open)
+          }}>
             <DialogTrigger asChild>
               <Button>
                 <Plus className="mr-2 h-4 w-4" />
@@ -332,7 +341,7 @@ function BookingsPageInner() {
                   </div>
                   <div className="grid gap-1.5">
                     <Label>Phone *</Label>
-                    <Input placeholder="+91 98765 43210" value={form.customer_phone}
+                    <Input type="tel" autoComplete="off" placeholder="+91 98765 43210" value={form.customer_phone}
                       onChange={(e) => setForm((f) => ({ ...f, customer_phone: e.target.value }))} />
                   </div>
                 </div>
@@ -412,6 +421,7 @@ function BookingsPageInner() {
                     onChange={(e) => setForm((f) => ({ ...f, special_request: e.target.value }))} />
                 </div>
               </div>
+              {bookingError && <p role="alert" className="text-sm text-destructive">{bookingError}</p>}
               <DialogFooter>
                 <Button variant="outline" onClick={() => setShowNewDialog(false)}>Cancel</Button>
                 <Button onClick={handleCreate} disabled={saving}>
@@ -470,7 +480,7 @@ function BookingsPageInner() {
       <div className="flex flex-col gap-3 md:flex-row md:items-center">
         <div className="relative flex-1">
           <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-          <Input placeholder="Search by name, phone or booking ID..."
+          <Input type="search" autoComplete="off" placeholder="Search by name, phone or booking ID..."
             value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} className="pl-9" />
         </div>
         {activeCity === "all" && (
