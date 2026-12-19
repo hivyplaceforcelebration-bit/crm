@@ -1,9 +1,11 @@
-import { NextResponse } from "next/server"
+import { after, NextResponse } from "next/server"
 import { revalidatePath } from "next/cache"
 import { z } from "zod"
 import { createClient } from "@/lib/supabase/server"
 import { foodOptions, bookingMoments } from "@/lib/booking-form-options"
 import { getWebsiteBookingSlots } from "@/lib/booking-periods"
+import { sendBookingConfirmation, sendTeamBookingAlert } from "@/lib/actions/whatsapp"
+import { triggerGoogleCalendarSync } from "@/lib/trigger-google-calendar"
 
 const bookingForm = z.object({
   name: z.string().trim().min(2).max(100),
@@ -54,7 +56,8 @@ export async function POST(request: Request) {
     package_name: pkg.name,
     num_people: pkg.max_people || 2,
     status: "confirmed",
-    payment_status: "pending",
+    payment_status: "paid",
+    amount_paid: pkg.base_price,
     base_amount: pkg.base_price,
     total_amount: pkg.base_price,
     special_request: `Partner: ${form.partner}\nCustomer city: ${form.city}\nFood preference: ${form.food}`,
@@ -63,6 +66,23 @@ export async function POST(request: Request) {
     console.error("Could not save confirmed booking", error.code)
     return NextResponse.json({ error: "Could not save the booking." }, { status: 500 })
   }
+  after(async () => {
+    await triggerGoogleCalendarSync()
+    const payload = {
+      customer_name: form.name,
+      customer_phone: form.phone,
+      outlet: form.outlet,
+      booking_date: form.date,
+      time_slot: form.slot,
+      package_name: pkg.name,
+      occasion: bookingMoments[form.moment as keyof typeof bookingMoments],
+      total_amount: pkg.base_price,
+    }
+    const results = await Promise.allSettled([sendBookingConfirmation(payload), sendTeamBookingAlert(payload)])
+    if (results.some((result) => result.status === "rejected" || !result.value)) {
+      console.error("Booking confirmed but a WhatsApp notification failed", booking.booking_number)
+    }
+  })
   revalidatePath("/protected/bookings")
   revalidatePath("/protected/dashboard")
   return NextResponse.json(booking, { status: 201 })

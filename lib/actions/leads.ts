@@ -200,8 +200,8 @@ export async function convertLeadToBooking(
     total_amount: booking.total_amount,
   }
   after(async () => {
+    await triggerGoogleCalendarSync()
     const results = await Promise.allSettled([
-      triggerGoogleCalendarSync(),
       sendBookingConfirmation(waPayload),
       sendTeamBookingAlert(waPayload),
       (async () => {

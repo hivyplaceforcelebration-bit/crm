@@ -44,7 +44,7 @@ export function CalendarNewBooking({ outlet, onSaved }: { outlet: string; onSave
       })
       const result = await response.json()
       if (!response.ok) throw new Error(result.error || "Could not save the booking.")
-      toast.success(`${result.booking_number} confirmed. Payment pending.`)
+      toast.success(`${result.booking_number} confirmed.`)
       setOpen(false)
       setPackageId("")
       onSaved()
@@ -66,7 +66,7 @@ export function CalendarNewBooking({ outlet, onSaved }: { outlet: string; onSave
       <DialogContent className="max-h-[88dvh] overflow-y-auto sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>New Booking</DialogTitle>
-          <DialogDescription>{outlet === "Surat" ? "HIVY · Surat" : "Friends Factory Cafe · Vadodara"}. Saving confirms the reservation. Record payment in Bookings to sync and notify.</DialogDescription>
+          <DialogDescription>{outlet === "Surat" ? "HIVY · Surat" : "Friends Factory Cafe · Vadodara"}. Use this form for a reservation that is already confirmed and paid.</DialogDescription>
         </DialogHeader>
         <form onSubmit={save} className="grid gap-3 text-sm sm:grid-cols-2">
           <label className="grid gap-1.5">Customer name<Input name="name" minLength={2} maxLength={100} required /></label>
