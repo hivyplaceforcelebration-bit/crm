@@ -10,7 +10,7 @@ import { Progress } from "@/components/ui/progress"
 import Link from "next/link"
 import {
   IndianRupee, Calendar, Users, TrendingUp, Clock, Phone, MessageSquare,
-  ArrowUpRight, ChevronRight, Heart, Cake, Bell, Plus, Building, Target,
+  ArrowUpRight, ChevronRight, Heart, Cake, Bell, Building, Target,
   RefreshCw, Package, Zap,
 } from "lucide-react"
 import { getTodayBookings, getBookingStats, type Booking } from "@/lib/actions/bookings"
@@ -86,11 +86,6 @@ export default function DashboardPage() {
         <div className="flex gap-2">
           <Button variant="outline" size="icon" aria-label="Refresh dashboard" className="border-white/25 bg-white/10 text-white hover:bg-white/20 hover:text-white" onClick={load} disabled={loading}>
             <RefreshCw className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} />
-          </Button>
-          <Button asChild className="bg-white text-slate-900 hover:bg-white/90">
-            <Link href="/protected/bookings?new=1">
-              <Plus className="h-4 w-4 mr-2" />New Booking
-            </Link>
           </Button>
         </div>
       </div>
@@ -179,7 +174,7 @@ export default function DashboardPage() {
                 <Calendar className="h-8 w-8 mb-2 opacity-30" />
                 <p className="text-sm">No bookings today</p>
                 <Button variant="link" size="sm" asChild>
-                  <Link href="/protected/bookings?new=1">Create a booking</Link>
+                  <Link href="/protected/leads">Go to Leads</Link>
                 </Button>
               </div>
             ) : (
@@ -386,7 +381,6 @@ export default function DashboardPage() {
       {/* Quick Actions */}
       <div className="grid gap-4 md:grid-cols-4">
         {[
-          { href: "/protected/bookings?new=1", icon: Plus, color: "bg-emerald-100 text-emerald-600", title: "New Booking", sub: "Create reservation" },
           { href: "/protected/leads", icon: Users, color: "bg-blue-100 text-blue-600", title: "Add Lead", sub: "Log new enquiry" },
           { href: "/protected/invoices", icon: IndianRupee, color: "bg-amber-100 text-amber-600", title: "Record Payment", sub: "Collect & receipt" },
           { href: "/protected/marketing", icon: MessageSquare, color: "bg-green-100 text-green-600", title: "Send Campaign", sub: "WhatsApp blast" },

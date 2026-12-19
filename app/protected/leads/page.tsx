@@ -33,7 +33,7 @@ import {
 } from "@/lib/actions/leads"
 import { getPackages, type Package } from "@/lib/actions/packages"
 import { getTimeSlots, type TimeSlot } from "@/lib/actions/settings"
-import { formatTimeRange } from "@/lib/utils"
+import { getWebsiteBookingSlots } from "@/lib/booking-periods"
 import { useBrand } from "@/hooks/use-brand"
 import { toast } from "sonner"
 import Link from "next/link"
@@ -79,48 +79,30 @@ const defaultAddForm = {
 function ConvertDialog({
   lead,
   packages,
-  timeSlots,
   onSuccess,
   onClose,
 }: {
   lead: Lead
   packages: Package[]
-  timeSlots: TimeSlot[]
   onSuccess: () => void
   onClose: () => void
 }) {
   const { activeCity } = useBrand()
   const [saving, setSaving] = useState(false)
   const [done, setDone] = useState<{ booking_number: string; id: string } | null>(null)
-  // Pre-select package and time slot from what the lead already told us
-  // (package_name / preferred_time) - still changeable, just a starting
-  // point instead of making staff re-pick what the customer already said.
-  const matchedPackage = lead.package_name
-    ? packages.find((p) => p.name.toLowerCase() === lead.package_name!.toLowerCase())
-    : undefined
-  // The site's time options ("7 PM to 10 PM ...") don't match the CRM's
-  // own slot names (Afternoon/Evening/Night) or labels 1:1, so match by
-  // extracting the lead's start hour and finding the slot whose window
-  // contains it, rather than a string comparison that would rarely hit.
-  const leadStartHour = (() => {
-    const m = lead.preferred_time?.match(/^(\d{1,2})(?::(\d{2}))?\s*(AM|PM)/i)
-    if (!m) return null
-    let h = parseInt(m[1], 10) % 12
-    if (m[3].toUpperCase() === "PM") h += 12
-    return h
-  })()
-  const matchedTimeSlot = leadStartHour !== null
-    ? timeSlots.find((t) => {
-        const startH = parseInt(t.start_time.split(":")[0], 10)
-        const endH = parseInt(t.end_time.split(":")[0], 10) || 24
-        return leadStartHour >= startH && leadStartHour < endH
-      })
-    : undefined
-  const matchedTimeLabel = matchedTimeSlot ? formatTimeRange(matchedTimeSlot.start_time, matchedTimeSlot.end_time) : ""
+  const initialOutlet = lead.outlet || (activeCity === "all" ? "Vadodara" : activeCity)
+  const matchedPackage = packages.find((pkg) => pkg.is_active && (!pkg.outlet || pkg.outlet === initialOutlet) &&
+    lead.package_name?.toLowerCase().replace(/ \(indoor\)$/, "") === pkg.name.toLowerCase().replace(/ \(indoor\)$/, ""))
+  const startKey = (label: string) => {
+    const parts = label.match(/^\s*(\d{1,2})(?::(\d{2}))?\s*(AM|PM)/i)
+    return parts ? `${parts[1]}:${parts[2] || "00"} ${parts[3].toUpperCase()}` : ""
+  }
+  const initialSlots = getWebsiteBookingSlots(initialOutlet, matchedPackage?.name)
+  const matchedSlot = initialSlots.find((slot) => startKey(slot.label) === startKey(lead.preferred_time || ""))
   const [form, setForm] = useState({
     booking_date: lead.preferred_date || "",
-    time_slot: matchedTimeLabel,
-    outlet: lead.outlet || (activeCity === "all" ? "Vadodara" : activeCity),
+    time_slot: matchedSlot?.label || "",
+    outlet: initialOutlet,
     package_id: matchedPackage?.id || "",
     num_people: "2",
     base_amount: matchedPackage ? String(matchedPackage.base_price) : "",
@@ -128,15 +110,20 @@ function ConvertDialog({
   })
 
   const selectedPkg = packages.find((p) => p.id === form.package_id)
-
-  // Auto-fill amount when package changes
-  useEffect(() => {
-    if (selectedPkg) {
-      setForm((f) => ({ ...f, base_amount: String(selectedPkg.base_price) }))
-    }
-  }, [selectedPkg])
+  const slots = getWebsiteBookingSlots(form.outlet, selectedPkg?.name)
 
   const set = (k: string, v: string) => setForm((f) => ({ ...f, [k]: v }))
+
+  const changePackage = (packageId: string) => {
+    const pkg = packages.find((item) => item.id === packageId)
+    setForm((previous) => ({
+      ...previous,
+      package_id: packageId,
+      base_amount: pkg ? String(pkg.base_price) : "",
+      time_slot: getWebsiteBookingSlots(previous.outlet, pkg?.name)
+        .find((slot) => startKey(slot.label) === startKey(previous.time_slot))?.label || "",
+    }))
+  }
 
   const handleConvert = async () => {
     if (!form.booking_date || !form.time_slot || !form.outlet || !form.base_amount) {
@@ -243,7 +230,7 @@ function ConvertDialog({
             </div>
             <div className="space-y-1.5">
               <Label>Outlet *</Label>
-              <Select value={form.outlet} onValueChange={(v) => set("outlet", v)}>
+              <Select value={form.outlet} onValueChange={(outlet) => setForm((f) => ({ ...f, outlet, package_id: "", base_amount: "", time_slot: "" }))}>
                 <SelectTrigger><SelectValue placeholder="Select outlet" /></SelectTrigger>
                 <SelectContent>
                   <SelectItem value="Vadodara">Friends Factory — Vadodara</SelectItem>
@@ -258,16 +245,11 @@ function ConvertDialog({
             <Select value={form.time_slot} onValueChange={(v) => set("time_slot", v)}>
               <SelectTrigger><SelectValue placeholder="Select time slot" /></SelectTrigger>
               <SelectContent>
-                {timeSlots.filter((s) => s.is_active).map((s) => {
-                  const label = formatTimeRange(s.start_time, s.end_time)
-                  return (
-                    <SelectItem key={s.id} value={label}>
-                      <span className="flex items-center gap-2">
-                        <Clock className="w-3 h-3 text-muted-foreground" /> {s.slot_name} · {label}
-                      </span>
-                    </SelectItem>
-                  )
-                })}
+                {slots.map((slot) => (
+                  <SelectItem key={slot.label} value={slot.label}>
+                    {slot.name} · {slot.label}{slot.area ? ` · ${slot.area}` : ""}
+                  </SelectItem>
+                ))}
               </SelectContent>
             </Select>
           </div>
@@ -275,10 +257,10 @@ function ConvertDialog({
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1.5">
               <Label>Package</Label>
-              <Select value={form.package_id} onValueChange={(v) => set("package_id", v)}>
+              <Select value={form.package_id} onValueChange={changePackage}>
                 <SelectTrigger><SelectValue placeholder="No package" /></SelectTrigger>
                 <SelectContent>
-                  {packages.filter((p) => p.is_active).map((p) => (
+                  {packages.filter((p) => p.is_active && (!p.outlet || p.outlet === form.outlet)).map((p) => (
                     <SelectItem key={p.id} value={p.id}>
                       {p.name} — ₹{p.base_price.toLocaleString()}
                     </SelectItem>
@@ -469,7 +451,6 @@ export default function LeadsPage() {
             <ConvertDialog
               lead={convertingLead}
               packages={packages}
-              timeSlots={timeSlots}
               onSuccess={() => { load() }}
               onClose={() => setConvertingLead(null)}
             />
@@ -816,7 +797,7 @@ export default function LeadsPage() {
                               View Details
                             </DropdownMenuItem>
                             <DropdownMenuSeparator />
-                            {PIPELINE_STAGES.filter((s) => s !== lead.status).map((s) => (
+                            {PIPELINE_STAGES.filter((s) => s !== lead.status && s !== "converted").map((s) => (
                               <DropdownMenuItem key={s} onClick={() => handleStatusChange(lead.id, s)}>
                                 Move to {statusConfig[s].label}
                               </DropdownMenuItem>

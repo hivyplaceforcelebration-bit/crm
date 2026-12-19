@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import BookingCalendar from "@/components/weekly-booking-calendar"
 import {
-  Plus, Search, Filter, Calendar, CalendarDays, Clock, Users, MapPin,
+  Search, Filter, Calendar, CalendarDays, Clock, Users, MapPin,
   MoreHorizontal, CheckCircle2, XCircle, AlertCircle, IndianRupee,
   RefreshCw, Phone, MessageSquare, Receipt,
 } from "lucide-react"
@@ -25,7 +25,6 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-  DialogTrigger,
 } from "@/components/ui/dialog"
 import {
   Select,
@@ -42,10 +41,8 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
-import { Checkbox } from "@/components/ui/checkbox"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Label } from "@/components/ui/label"
-import { Textarea } from "@/components/ui/textarea"
 import { Separator } from "@/components/ui/separator"
 import {
   getBookings,
@@ -55,13 +52,11 @@ import {
   deleteBooking,
   type Booking,
 } from "@/lib/actions/bookings"
-import { getPackages, type Package } from "@/lib/actions/packages"
 import { createInvoiceFromBooking } from "@/lib/actions/invoices"
-import { getWebsiteBookingSlots } from "@/lib/booking-periods"
 import { formatTimeRange } from "@/lib/utils"
 import { useBrand } from "@/hooks/use-brand"
 import { toast } from "sonner"
-import { useRouter, useSearchParams } from "next/navigation"
+import { useRouter } from "next/navigation"
 
 const bookingStatusConfig: Record<string, { label: string; color: string; icon: any }> = {
   pending:   { label: "Pending",   color: "bg-yellow-100 text-yellow-800", icon: AlertCircle },
@@ -86,41 +81,15 @@ const occasionEmoji: Record<string, string> = {
   other:              "✨",
 }
 
-const foodOptions = ["Regular", "Jain", "Swaminarayan"]
-
-const defaultForm = {
-  customer_name: "",
-  customer_phone: "",
-  outlet: "Surat",
-  booking_date: "",
-  time_slot: "",
-  table_zone: "",
-  experience_type: "candlelight",
-  package_id: "",
-  package_name: "",
-  num_people: 2,
-  base_amount: 0,
-  total_amount: 0,
-  special_request: "",
-  foodPreference: "",
-  notes: "",
-}
-
 function BookingsPageInner() {
   const router = useRouter()
-  const searchParams = useSearchParams()
-  const { activeCity, setActiveCity, isReady } = useBrand()
+  const { activeCity, isReady } = useBrand()
   const [bookings, setBookings] = useState<Booking[]>([])
-  const [packages, setPackages] = useState<Package[]>([])
   const [stats, setStats] = useState({ todayCount: 0, todayRevenue: 0, monthRevenue: 0, confirmedToday: 0 })
   const [loading, setLoading] = useState(true)
   const [searchQuery, setSearchQuery] = useState("")
   const [statusFilter, setStatusFilter] = useState("all")
   const [outletFilter, setOutletFilter] = useState<string>(activeCity)
-  const [showNewDialog, setShowNewDialog] = useState(false)
-  const [saving, setSaving] = useState(false)
-  const [bookingError, setBookingError] = useState("")
-  const [form, setForm] = useState(defaultForm)
   // Payment recording
   const [viewingBooking, setViewingBooking] = useState<Booking | null>(null)
   const [paymentBooking, setPaymentBooking] = useState<Booking | null>(null)
@@ -132,42 +101,21 @@ function BookingsPageInner() {
   useEffect(() => {
     if (isReady) {
       setOutletFilter(activeCity)
-      setForm((f) => ({
-        ...f,
-        outlet: activeCity === "all" ? "Surat" : activeCity
-      }))
+
     }
   }, [activeCity, isReady])
-
-  // Quick-add from Calendar: /protected/bookings?new=1&date=...&slot=...&outlet=...
-  useEffect(() => {
-    if (!isReady || searchParams.get("new") !== "1") return
-    const date = searchParams.get("date")
-    const slot = searchParams.get("slot")
-    const outletParam = searchParams.get("outlet")
-    setForm({
-      ...defaultForm,
-      booking_date: date || "",
-      time_slot: slot || "",
-      outlet: outletParam === "Surat" || outletParam === "Vadodara" ? outletParam : activeCity,
-    })
-    setShowNewDialog(true)
-    router.replace("/protected/bookings", { scroll: false })
-  }, [activeCity, isReady, router, searchParams])
 
   const load = useCallback(async () => {
     if (!isReady) return
     setLoading(true)
     try {
       const cityFilter = outletFilter === "all" ? undefined : outletFilter
-      const [bData, bStats, pkgs] = await Promise.all([
+      const [bData, bStats] = await Promise.all([
         getBookings({ outlet: outletFilter, status: statusFilter }),
         getBookingStats(cityFilter),
-        getPackages(),
       ])
       setBookings(bData)
       setStats(bStats)
-      setPackages(pkgs)
     } catch (e) {
       toast.error("Failed to load bookings")
     } finally {
@@ -186,65 +134,6 @@ function BookingsPageInner() {
       b.customer_phone.includes(s)
     )
   })
-
-  const handlePackageChange = (pkgId: string) => {
-    const pkg = packages.find((p) => p.id === pkgId)
-    setForm((f) => ({
-      ...f,
-      time_slot: getWebsiteBookingSlots(f.outlet, pkg?.name).find((slot) => slot.label.split(" - ")[0] === f.time_slot.split(" - ")[0])?.label ?? "",
-      package_id: pkgId,
-      package_name: pkg?.name || "",
-      experience_type: pkg?.experience_type || f.experience_type,
-      base_amount: pkg?.base_price || 0,
-      total_amount: pkg?.base_price || 0,
-    }))
-  }
-
-  const handleCreate = async () => {
-    setBookingError("")
-    if (!form.customer_name || !form.customer_phone || !form.booking_date || !form.time_slot) {
-      setBookingError("Enter the customer name, phone, date, and time slot.")
-      return
-    }
-    setSaving(true)
-    try {
-      const response = await fetch("/api/bookings", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          customer_name: form.customer_name,
-          customer_phone: form.customer_phone,
-          outlet: form.outlet,
-          booking_date: form.booking_date,
-          time_slot: form.time_slot,
-          table_zone: form.table_zone || undefined,
-          experience_type: form.experience_type,
-          package_id: form.package_id || undefined,
-          package_name: form.package_name || undefined,
-          num_people: form.num_people,
-          base_amount: form.base_amount,
-          total_amount: form.total_amount,
-          special_request: [form.foodPreference && `Food preference: ${form.foodPreference}`, form.special_request].filter(Boolean).join("\n") || undefined,
-          notes: form.notes || undefined,
-        }),
-      })
-      if (!response.ok) {
-        const result = await response.json().catch(() => null)
-        throw new Error(result?.error || "The booking could not be saved. Please try again.")
-      }
-      setShowNewDialog(false)
-      setSearchQuery("")
-      setStatusFilter("all")
-      if (form.outlet === "Surat" || form.outlet === "Vadodara") setActiveCity(form.outlet)
-      toast.success("Booking created!")
-      setForm({ ...defaultForm, outlet: form.outlet })
-      if (form.outlet === outletFilter && statusFilter === "all") void load()
-    } catch (error) {
-      setBookingError(error instanceof Error ? error.message : "The booking could not be saved. Please try again.")
-    } finally {
-      setSaving(false)
-    }
-  }
 
   const handleStatusChange = async (id: string, status: string) => {
     try {
@@ -320,119 +209,6 @@ function BookingsPageInner() {
           <Button variant="outline" size="icon" onClick={load} disabled={loading}>
             <RefreshCw className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} />
           </Button>
-          <Dialog open={showNewDialog} onOpenChange={(open) => {
-            if (!open && saving) return
-            setBookingError("")
-            setShowNewDialog(open)
-          }}>
-            <DialogTrigger asChild>
-              <Button>
-                <Plus className="mr-2 h-4 w-4" />
-                New Booking
-              </Button>
-            </DialogTrigger>
-            <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
-              <DialogHeader>
-                <DialogTitle>New Booking</DialogTitle>
-                <DialogDescription>Create a new reservation for Friends Factory</DialogDescription>
-              </DialogHeader>
-              <div className="grid gap-4 py-4">
-                <div className="grid grid-cols-2 gap-3">
-                  <div className="grid gap-1.5">
-                    <Label>Customer Name *</Label>
-                    <Input placeholder="Full name" value={form.customer_name}
-                      onChange={(e) => setForm((f) => ({ ...f, customer_name: e.target.value }))} />
-                  </div>
-                  <div className="grid gap-1.5">
-                    <Label>Phone *</Label>
-                    <Input type="tel" autoComplete="off" placeholder="+91 98765 43210" value={form.customer_phone}
-                      onChange={(e) => setForm((f) => ({ ...f, customer_phone: e.target.value }))} />
-                  </div>
-                </div>
-                <div className="grid grid-cols-2 gap-3">
-                  <div className="grid gap-1.5">
-                    <Label>Outlet *</Label>
-                    <Select value={form.outlet} onValueChange={(outlet) => setForm((f) => ({ ...f, outlet, time_slot: "", package_id: "", package_name: "", base_amount: 0, total_amount: 0 }))}>
-                      <SelectTrigger><SelectValue /></SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="Surat">Surat</SelectItem>
-                        <SelectItem value="Vadodara">Vadodara</SelectItem>
-                      </SelectContent>
-                    </Select>
-                  </div>
-                  <div className="grid gap-1.5">
-                    <Label>Date *</Label>
-                    <Input type="date" value={form.booking_date}
-                      onChange={(e) => setForm((f) => ({ ...f, booking_date: e.target.value }))} />
-                  </div>
-                </div>
-                <div className="grid grid-cols-2 gap-3">
-                  <div className="grid gap-1.5">
-                    <Label>Time Slot *</Label>
-                    <Select value={form.time_slot} onValueChange={(v) => setForm((f) => ({ ...f, time_slot: v }))}>
-                      <SelectTrigger><SelectValue placeholder="Select slot" /></SelectTrigger>
-                      <SelectContent>
-                        {getWebsiteBookingSlots(form.outlet, form.package_name).map((slot) => (
-                          <SelectItem key={slot.label} value={slot.label}>{slot.label}{slot.area ? ` · ${slot.area}` : ""}</SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  </div>
-                  <div className="grid gap-1.5">
-                    <Label>Table / Zone</Label>
-                    <Input placeholder="e.g. Rooftop R1" value={form.table_zone}
-                      onChange={(e) => setForm((f) => ({ ...f, table_zone: e.target.value }))} />
-                  </div>
-                </div>
-                <div className="grid gap-1.5">
-                  <Label>Package</Label>
-                  <Select value={form.package_id} onValueChange={handlePackageChange}>
-                    <SelectTrigger><SelectValue placeholder="Select package" /></SelectTrigger>
-                    <SelectContent>
-                      {packages.filter((p) => p.is_active && (!p.outlet || p.outlet === form.outlet)).map((pkg) => (
-                        <SelectItem key={pkg.id} value={pkg.id}>
-                          {pkg.name} — ₹{pkg.base_price.toLocaleString()}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-                <div className="grid grid-cols-2 gap-3">
-                  <div className="grid gap-1.5">
-                    <Label>No. of People</Label>
-                    <Input type="number" min={1} max={20} value={form.num_people}
-                      onChange={(e) => setForm((f) => ({ ...f, num_people: parseInt(e.target.value) || 2 }))} />
-                  </div>
-                  <div className="grid gap-1.5">
-                    <Label>Total Amount (₹)</Label>
-                    <Input type="number" value={form.total_amount}
-                      onChange={(e) => setForm((f) => ({ ...f, total_amount: parseFloat(e.target.value) || 0 }))} />
-                  </div>
-                </div>
-                <div className="grid gap-1.5">
-                  <Label htmlFor="booking-food-preference">Food Preference</Label>
-                  <Select value={form.foodPreference} onValueChange={(foodPreference) => setForm((f) => ({ ...f, foodPreference }))}>
-                    <SelectTrigger id="booking-food-preference"><SelectValue placeholder="Select food preference" /></SelectTrigger>
-                    <SelectContent>
-                      {foodOptions.map((option) => <SelectItem key={option} value={option}>{option}</SelectItem>)}
-                    </SelectContent>
-                  </Select>
-                </div>
-                <div className="grid gap-1.5">
-                  <Label>Special Request</Label>
-                  <Textarea placeholder="Any special requests..." value={form.special_request}
-                    onChange={(e) => setForm((f) => ({ ...f, special_request: e.target.value }))} />
-                </div>
-              </div>
-              {bookingError && <p role="alert" className="text-sm text-destructive">{bookingError}</p>}
-              <DialogFooter>
-                <Button variant="outline" onClick={() => setShowNewDialog(false)}>Cancel</Button>
-                <Button onClick={handleCreate} disabled={saving}>
-                  {saving ? "Creating..." : "Create Booking"}
-                </Button>
-              </DialogFooter>
-            </DialogContent>
-          </Dialog>
         </div>
       </div>
 
@@ -538,7 +314,6 @@ function BookingsPageInner() {
                 <div className="flex flex-col items-center justify-center py-16 text-muted-foreground">
                   <Calendar className="h-8 w-8 mb-2 opacity-50" />
                   <p>No bookings found</p>
-                  <Button variant="link" onClick={() => setShowNewDialog(true)}>Create your first booking</Button>
                 </div>
               ) : (
                 <Table>

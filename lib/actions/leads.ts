@@ -138,6 +138,16 @@ export async function convertLeadToBooking(
 ) {
   const supabase = await createClient()
 
+  const { data: lead, error: leadError } = await supabase
+    .from("leads")
+    .select("status, converted_booking_id")
+    .eq("id", leadId)
+    .single()
+  if (leadError || !lead) throw new Error("Lead not found")
+  if (lead.status === "converted" || lead.converted_booking_id) {
+    throw new Error("This lead has already been converted.")
+  }
+
   // Upsert customer by phone
   const { data: customer } = await supabase
     .from("customers")

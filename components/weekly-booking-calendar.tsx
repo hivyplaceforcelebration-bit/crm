@@ -17,7 +17,6 @@ import {
   Users,
   IndianRupee,
   Phone,
-  Plus,
 } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { getBookingsByWeek, type Booking } from "@/lib/actions/bookings"
@@ -25,7 +24,6 @@ import { bookingPeriods, getBookingPeriod, getWebsiteBookingSlots, type BookingP
 import { useBrand } from "@/hooks/use-brand"
 import { toast } from "sonner"
 import Link from "next/link"
-import { useRouter } from "next/navigation"
 
 const statusDot: Record<string, string> = {
   confirmed: "bg-emerald-500",
@@ -60,7 +58,6 @@ function getWeekDates(anchor: Date) {
 }
 
 export default function BookingCalendar({ embedded = false }: { embedded?: boolean }) {
-  const router = useRouter()
   const { activeCity, isReady } = useBrand()
   const [anchor, setAnchor]     = useState(() => new Date())
   const outlet = activeCity
@@ -100,12 +97,6 @@ export default function BookingCalendar({ embedded = false }: { embedded?: boole
     setAnchor(d)
   }
 
-  const quickAdd = (dateKey: string, slot: string) => {
-    const params = new URLSearchParams({ new: "1", date: dateKey, slot })
-    if (outlet !== "all") params.set("outlet", outlet)
-    router.push(`/protected/bookings?${params.toString()}`)
-  }
-
   // Stats
   const thisWeekTotal     = bookings.length
   const thisWeekConfirmed = bookings.filter(b => b.status === "confirmed").length
@@ -130,12 +121,6 @@ export default function BookingCalendar({ embedded = false }: { embedded?: boole
           <Button variant="outline" size="icon" onClick={load} disabled={loading}>
             <RefreshCw className={cn("h-4 w-4", loading && "animate-spin")} />
           </Button>
-          <Link href="/protected/bookings?new=1">
-            <Button>
-              <Plus className="mr-2 h-4 w-4" />
-              New Booking
-            </Button>
-          </Link>
         </div>
       </div>
 
@@ -286,16 +271,11 @@ export default function BookingCalendar({ embedded = false }: { embedded?: boole
             </div>
           )}
           <div className="space-y-2">
-            <p className="text-xs font-semibold text-muted-foreground">Add booking</p>
+            <p className="text-xs font-semibold text-muted-foreground">Scheduled slots</p>
             {periodSlots.map((slot) => (
-              <Button key={slot.label} variant="outline" className="w-full justify-between" onClick={() => {
-                if (!selectedPeriod) return
-                quickAdd(selectedPeriod.date, slot.label)
-                setSelectedPeriod(null)
-              }}>
-                <span>{slot.label}{slot.area && <span className="ml-1 text-xs text-muted-foreground"> · {slot.area}</span>}</span>
-                <Plus aria-hidden="true" className="size-4" />
-              </Button>
+              <div key={slot.label} className="rounded-lg bg-muted/50 px-3 py-2 text-sm">
+                {slot.label}{slot.area && <span className="ml-1 text-xs text-muted-foreground"> · {slot.area}</span>}
+              </div>
             ))}
           </div>
         </DialogContent>
