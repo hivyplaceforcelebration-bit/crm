@@ -22,6 +22,7 @@ export async function GET(req: NextRequest) {
     .select("customer_name, customer_phone, outlet, booking_date, time_slot")
     .eq("booking_date", targetDateStr)
     .eq("status", "confirmed")
+    .eq("payment_status", "paid")
 
   if (req.nextUrl.searchParams.get("outlet") === "Surat") query = query.eq("outlet", "Surat")
   const { data: bookings, error } = await query

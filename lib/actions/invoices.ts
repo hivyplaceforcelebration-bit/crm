@@ -1,5 +1,7 @@
 "use server"
 
+import { updatePaymentStatus } from "@/lib/actions/bookings"
+
 import { createClient } from "@/lib/supabase/server"
 import { revalidatePath } from "next/cache"
 
@@ -142,11 +144,12 @@ export async function recordPayment(
   method: string,
   ref?: string
 ) {
+  if (!Number.isFinite(amount) || amount <= 0) throw new Error("Enter a valid payment amount.")
   const supabase = await createClient()
 
   const { data: invoice } = await supabase
     .from("invoices")
-    .select("total_amount, amount_paid")
+    .select("total_amount, amount_paid, booking_id")
     .eq("id", invoiceId)
     .single()
 
@@ -160,19 +163,23 @@ export async function recordPayment(
       ? "partial"
       : "pending"
 
-  await supabase.from("invoices").update({
+  const { error: invoiceError } = await supabase.from("invoices").update({
     amount_paid: newPaid,
     payment_status: status,
     payment_method: method,
   }).eq("id", invoiceId)
 
-  await supabase.from("payment_transactions").insert({
+  if (invoiceError) throw invoiceError
+
+  const { error: transactionError } = await supabase.from("payment_transactions").insert({
     invoice_id: invoiceId,
     amount,
     payment_method: method,
     transaction_ref: ref || null,
   })
 
+  if (transactionError) throw transactionError
+  if (invoice.booking_id) await updatePaymentStatus(invoice.booking_id, status, newPaid)
   revalidatePath("/protected/invoices")
 }
 

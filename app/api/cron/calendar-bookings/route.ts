@@ -12,6 +12,7 @@ export async function GET(request: NextRequest) {
     .from("bookings")
     .select("id, booking_number, booking_date, time_slot, outlet")
     .eq("status", "confirmed")
+    .eq("payment_status", "paid")
     .in("outlet", ["Vadodara", "Surat"])
     .gte("booking_date", today)
     .order("booking_date")

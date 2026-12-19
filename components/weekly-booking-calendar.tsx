@@ -1,6 +1,7 @@
 "use client"
 
 import { useState, useEffect, useCallback } from "react"
+import { CalendarNewBooking } from "@/components/calendar-new-booking"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
@@ -124,6 +125,7 @@ export default function BookingCalendar({ embedded = false }: { embedded?: boole
           <Button variant="outline" size="icon" onClick={load} disabled={loading}>
             <RefreshCw className={cn("h-4 w-4", loading && "animate-spin")} />
           </Button>
+          <CalendarNewBooking key={outlet} outlet={outlet} onSaved={load} />
         </div>
       </div>
 

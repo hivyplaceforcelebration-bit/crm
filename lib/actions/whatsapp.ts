@@ -16,7 +16,8 @@ import { createClient } from "@/lib/supabase/server"
 const HUB_URL = process.env.WHATSAPP_HUB_URL
 const HUB_API_KEY = process.env.WHATSAPP_HUB_API_KEY
 
-const hivySender = join(homedir(), ".cafe-wa-test/hivy/send.mjs")
+const localHivySender = join(homedir(), ".cafe-wa-test/hivy/send.mjs")
+const hivySender = existsSync(localHivySender) ? localHivySender : join(homedir(), "../..", ".cafe-wa-test/hivy/send.mjs")
 
 function sendFromHostinger(toPhone: string, text: string): Promise<boolean> {
   const digits = toPhone.replace(/\D/g, "")
@@ -24,8 +25,8 @@ function sendFromHostinger(toPhone: string, text: string): Promise<boolean> {
   if (!/^[1-9]\d{9,14}$/.test(phone)) return Promise.resolve(false)
   return new Promise((resolve) => {
     const worker = spawn("/usr/bin/flock", [
-      "-w", "10", hivySender + ".lock", "/opt/alt/alt-nodejs22/root/bin/node", hivySender,
-    ], { stdio: ["pipe", "ignore", "ignore"], timeout: 35000 })
+      "-w", "10", hivySender + ".lock", "/opt/alt/alt-nodejs22/root/bin/node", "--v8-pool-size=1", hivySender,
+    ], { stdio: ["pipe", "ignore", "ignore"], timeout: 35000, env: { ...process.env, UV_THREADPOOL_SIZE: "1" } })
     worker.once("error", () => resolve(false))
     worker.stdin.on("error", () => resolve(false))
     worker.once("close", (code) => {
@@ -214,6 +215,9 @@ export async function sendTeamBookingAlert(booking: {
   if (!outlet.teamPhone) return false
   const template = await getTemplateBody("Booking Confirmation - Team", TEAM_ALERT_FALLBACK)
   const text = fillTemplate(template, bookingVars(booking))
+  if (booking.outlet === "Surat" && existsSync(hivySender)) {
+    return sendFromHostinger(outlet.teamPhone, text)
+  }
   return sendWhatsAppText(outlet.teamPhone, text)
 }
 
