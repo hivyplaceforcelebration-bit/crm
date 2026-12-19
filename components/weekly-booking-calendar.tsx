@@ -132,6 +132,46 @@ export default function BookingCalendar({ embedded = false }: { embedded?: boole
     router.push(`/protected/bookings?${params.toString()}`)
   }
 
+  const renderSlot = (date: Date, slot: string, compact = false) => {
+    const dateKey = formatDateKey(date)
+    const cellBookings = grid[dateKey]?.[slot] || []
+    const booking = cellBookings[0]
+    const count = cellBookings.length
+    const dayLabel = date.toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "short" })
+
+    return (
+      <button
+        key={compact ? slot : dateKey}
+        type="button"
+        className={cn(
+          "min-w-0 rounded-lg border-2 transition-colors",
+          compact ? "grid min-h-11 place-items-center" : "min-h-16 p-1.5 text-left",
+          booking ? statusColors[booking.status] || "bg-blue-50 border-blue-200" : "bg-green-50 border-green-200 hover:bg-green-100",
+        )}
+        onClick={() => booking ? setSelected(booking) : quickAdd(dateKey, slot)}
+        aria-label={booking ? `${dayLabel}, ${slot}, ${count} booked, ${booking.status.replaceAll("_", " ")}` : `Add booking for ${dayLabel}, ${slot}`}
+      >
+        {!booking ? (
+          <Plus aria-hidden="true" className="mx-auto size-3.5 text-muted-foreground" />
+        ) : compact ? (
+          <span className="flex items-center gap-1 text-xs font-semibold">
+            <span className={cn("size-2 rounded-full", statusDot[booking.status] || "bg-blue-500")} />
+            {count}
+          </span>
+        ) : (
+          <>
+            <span className="flex items-center gap-1">
+              <span>{occasionEmoji[booking.experience_type] || "✨"}</span>
+              <span className={cn("size-2 shrink-0 rounded-full", statusDot[booking.status] || "bg-blue-500")} />
+              {count > 1 && <Badge variant="secondary" className="ml-auto h-4 px-1 text-[9px]">+{count - 1}</Badge>}
+            </span>
+            <span className="block truncate text-[10px] font-semibold">{booking.customer_name}</span>
+          </>
+        )}
+      </button>
+    )
+  }
+
   // Stats
   const thisWeekTotal     = bookings.length
   const thisWeekConfirmed = bookings.filter(b => b.status === "confirmed").length
@@ -198,13 +238,13 @@ export default function BookingCalendar({ embedded = false }: { embedded?: boole
       {/* Calendar */}
       <Card>
         <CardHeader className="pb-2">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
               <div className="flex gap-1">
-                <Button variant="outline" size="icon" onClick={() => navigate(-1)}>
+                <Button variant="outline" size="icon" aria-label="Previous week" onClick={() => navigate(-1)}>
                   <ChevronLeft className="h-4 w-4" />
                 </Button>
-                <Button variant="outline" size="icon" onClick={() => navigate(1)}>
+                <Button variant="outline" size="icon" aria-label="Next week" onClick={() => navigate(1)}>
                   <ChevronRight className="h-4 w-4" />
                 </Button>
               </div>
@@ -246,7 +286,38 @@ export default function BookingCalendar({ embedded = false }: { embedded?: boole
               <RefreshCw className="mr-2 h-4 w-4 animate-spin" /> Loading calendar…
             </div>
           ) : (
-            <div className="overflow-x-auto">
+            <>
+            <div className="overflow-x-auto md:hidden">
+              {allSlots.length > 0 && (
+                <div
+                  className="grid gap-1"
+                  style={{ gridTemplateColumns: `44px repeat(${allSlots.length}, minmax(44px, 1fr))` }}
+                >
+                  <div className="sticky left-0 z-10 self-center bg-card text-[10px] font-medium text-muted-foreground">Date</div>
+                  {allSlots.map((slot) => (
+                    <div key={slot} title={slot} className="pb-1 text-center text-[10px] font-medium leading-tight text-muted-foreground">
+                      {slot.split(/\s+[-–—]\s+/).map((time, index) => (
+                        <span key={index} className="block">{time}</span>
+                      ))}
+                    </div>
+                  ))}
+                  {weekDates.map((date) => (
+                    <div key={formatDateKey(date)} className="contents">
+                      <div className={cn(
+                        "sticky left-0 z-10 rounded-lg py-1 text-center",
+                        formatDateKey(date) === today ? "bg-primary text-primary-foreground" : "bg-muted",
+                      )}>
+                        <span className="block text-[10px]">{date.toLocaleDateString("en-IN", { weekday: "short" })}</span>
+                        <span className="block text-sm font-bold">{date.getDate()}</span>
+                      </div>
+                      {allSlots.map((slot) => renderSlot(date, slot, true))}
+                    </div>
+                  ))}
+                </div>
+              )}
+              {allSlots.length === 0 && <p className="py-8 text-center text-sm text-muted-foreground">No time slots available</p>}
+            </div>
+            <div className="hidden overflow-x-auto md:block">
               <div className="min-w-[750px]">
                 {/* Day header row */}
                 <div className="grid gap-1 mb-1" style={{ gridTemplateColumns: "140px repeat(7, 1fr)" }}>
@@ -285,48 +356,7 @@ export default function BookingCalendar({ embedded = false }: { embedded?: boole
                     </div>
 
                     {/* Day cells */}
-                    {weekDates.map((date, di) => {
-                      const dateKey   = formatDateKey(date)
-                      const cellBooks = grid[dateKey]?.[slot] || []
-                      const main      = cellBooks[0]
-                      const extra     = cellBooks.length - 1
-
-                      return (
-                        <div
-                          key={di}
-                          className={cn(
-                            "p-1.5 rounded-lg border-2 min-h-[64px] transition-colors",
-                            main
-                              ? cn(statusColors[main.status] || "bg-blue-50 border-blue-200", "cursor-pointer")
-                              : "bg-green-50 border-green-200 hover:bg-green-100 cursor-pointer"
-                          )}
-                          onClick={() => main ? setSelected(main) : quickAdd(dateKey, slot)}
-                          title={main ? undefined : "Click to create a booking in this slot"}
-                        >
-                          {main ? (
-                            <div className="space-y-0.5">
-                              <div className="flex items-center gap-1">
-                                <span className="text-sm">{occasionEmoji[main.experience_type] || "✨"}</span>
-                                <span className={cn("w-2 h-2 rounded-full flex-shrink-0", statusDot[main.status] || "bg-blue-500")} />
-                                {extra > 0 && (
-                                  <Badge variant="secondary" className="text-[9px] px-1 h-4 ml-auto">
-                                    +{extra}
-                                  </Badge>
-                                )}
-                              </div>
-                              <p className="text-[10px] font-semibold leading-tight truncate">{main.customer_name}</p>
-                              {main.outlet && outlet === "all" && (
-                                <p className="text-[9px] text-muted-foreground">{main.outlet}</p>
-                              )}
-                            </div>
-                          ) : (
-                            <div className="h-full flex items-center justify-center opacity-30 hover:opacity-70">
-                              <Plus className="h-3 w-3" />
-                            </div>
-                          )}
-                        </div>
-                      )
-                    })}
+                    {weekDates.map((date) => renderSlot(date, slot))}
                   </div>
                 ))}
 
@@ -338,6 +368,7 @@ export default function BookingCalendar({ embedded = false }: { embedded?: boole
                 )}
               </div>
             </div>
+            </>
           )}
         </CardContent>
       </Card>
