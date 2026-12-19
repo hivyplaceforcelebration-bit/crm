@@ -18,11 +18,11 @@ import {
   Search, Plus, Phone, Mail, Calendar, Users, Star, TrendingUp,
   MoreVertical, MessageSquare, Gift, Heart, Download, Filter, Send,
   Edit, Eye, Tag, IndianRupee, MapPin, Clock, Cake, PartyPopper,
-  ChevronRight, RefreshCw,
+  ChevronRight, RefreshCw, Trash2,
 } from "lucide-react"
 import Link from "next/link"
 import {
-  getCustomers, createCustomer, updateCustomer, getCustomerStats, type Customer,
+  getCustomers, createCustomer, updateCustomer, deleteCustomer, getCustomerStats, type Customer,
 } from "@/lib/actions/customers"
 import { useBrand } from "@/hooks/use-brand"
 import { toast } from "sonner"
@@ -56,6 +56,8 @@ const defaultForm = {
 function CustomersPageInner() {
   const searchParams = useSearchParams()
   const { activeCity, isReady } = useBrand()
+  const [customerToDelete, setCustomerToDelete] = useState<Customer | null>(null)
+  const [deleting, setDeleting] = useState(false)
   const [customers, setCustomers] = useState<Customer[]>([])
   const [stats, setStats] = useState({ total: 0, vip: 0, totalRevenue: 0, avgSpend: 0, whatsappOptIn: 0 })
   const [loading, setLoading] = useState(true)
@@ -197,6 +199,34 @@ function CustomersPageInner() {
 
   return (
     <div className="flex-1 space-y-4 p-4 md:p-6 pt-4">
+      <Dialog open={!!customerToDelete} onOpenChange={(open) => { if (!open && !deleting) setCustomerToDelete(null) }}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Delete customer?</DialogTitle>
+            <DialogDescription>
+              Delete {customerToDelete?.name}’s profile, including linked orders, loyalty activity, and feedback. Reservations and invoices will stay in the CRM.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" disabled={deleting} onClick={() => setCustomerToDelete(null)}>Cancel</Button>
+            <Button variant="destructive" disabled={deleting} onClick={async () => {
+              if (!customerToDelete || deleting) return
+              setDeleting(true)
+              try {
+                await deleteCustomer(customerToDelete.id)
+                setSelectedCustomers((ids) => ids.filter((id) => id !== customerToDelete.id))
+                setCustomerToDelete(null)
+                toast.success("Customer deleted.")
+                void load()
+              } catch (error) {
+                toast.error(error instanceof Error ? error.message : "Could not delete the customer.")
+              } finally {
+                setDeleting(false)
+              }
+            }}>{deleting ? "Deleting…" : "Delete Customer"}</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
       {/* Header */}
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
         <div>
@@ -464,7 +494,7 @@ function CustomersPageInner() {
                   <TableHead className="hidden md:table-cell">Contact</TableHead>
                   <TableHead className="hidden lg:table-cell">Tags</TableHead>
                   <TableHead className="text-right">Total Spend</TableHead>
-                  <TableHead className="text-center hidden sm:table-cell">Visits</TableHead>
+                  <TableHead className="text-center hidden sm:table-cell">Bookings</TableHead>
                   <TableHead className="hidden lg:table-cell">Last Visit</TableHead>
                   <TableHead className="w-12"></TableHead>
                 </TableRow>
@@ -539,7 +569,7 @@ function CustomersPageInner() {
                     <TableCell>
                       <DropdownMenu>
                         <DropdownMenuTrigger asChild>
-                          <Button variant="ghost" size="icon" className="opacity-0 group-hover:opacity-100">
+                          <Button variant="ghost" size="icon" aria-label={`Actions for ${customer.name}`}>
                             <MoreVertical className="h-4 w-4" />
                           </Button>
                         </DropdownMenuTrigger>
@@ -559,6 +589,10 @@ function CustomersPageInner() {
                             <a href={`https://wa.me/${customer.phone.replace(/\D/g, "")}`} target="_blank" rel="noreferrer" className="text-green-600">
                               <MessageSquare className="h-4 w-4 mr-2" />WhatsApp
                             </a>
+                          </DropdownMenuItem>
+                          <DropdownMenuSeparator />
+                          <DropdownMenuItem variant="destructive" onSelect={() => setCustomerToDelete(customer)}>
+                            <Trash2 className="h-4 w-4 mr-2" />Delete Customer
                           </DropdownMenuItem>
                         </DropdownMenuContent>
                       </DropdownMenu>

@@ -27,6 +27,11 @@ export default async function CustomerDetailPage({ params }: { params: Promise<{
     redirect("/protected/customers")
   }
 
+  const { data: bookings } = await supabase.from("bookings")
+    .select("id,booking_number,booking_date,time_slot,package_name,outlet,status,payment_status")
+    .eq("customer_id", id)
+    .order("booking_date", { ascending: false })
+
   // Fetch customer orders
   const { data: orders } = await supabase
     .from("orders")
@@ -115,6 +120,22 @@ export default async function CustomerDetailPage({ params }: { params: Promise<{
               </CardContent>
             </Card>
           </div>
+
+          <Card>
+            <CardHeader><CardTitle>Booking History</CardTitle></CardHeader>
+            <CardContent className="space-y-2">
+              {!bookings?.length && <p className="text-sm text-muted-foreground">No bookings linked to this customer.</p>}
+              {bookings?.map((booking) => (
+                <div key={booking.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border p-3 text-sm">
+                  <div>
+                    <p className="font-semibold">{booking.booking_number}{booking.package_name ? ` · ${booking.package_name}` : ""}</p>
+                    <p className="text-muted-foreground">{booking.booking_date} · {booking.time_slot} · {booking.outlet}</p>
+                  </div>
+                  <div className="flex gap-1"><Badge variant="outline">{booking.status}</Badge><Badge variant="secondary">{booking.payment_status}</Badge></div>
+                </div>
+              ))}
+            </CardContent>
+          </Card>
 
           <div className="grid gap-6 md:grid-cols-2">
             <Card>

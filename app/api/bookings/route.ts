@@ -67,6 +67,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Could not save the booking." }, { status: 500 })
   }
   after(async () => {
+    if (existingCustomer) await db.rpc("update_customer_stats", { p_customer_id: existingCustomer.id })
     await triggerGoogleCalendarSync()
     const payload = {
       customer_name: form.name,

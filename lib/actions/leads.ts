@@ -153,11 +153,14 @@ export async function convertLeadToBooking(
   const { data: customer } = await supabase
     .from("customers")
     .upsert(
-      { name: booking.customer_name, phone: booking.customer_phone },
-      { onConflict: "phone", ignoreDuplicates: false }
+      { name: booking.customer_name, phone: booking.customer_phone, city: booking.outlet },
+      { onConflict: "phone", ignoreDuplicates: true }
     )
     .select("id")
     .single()
+
+  const linkedCustomer = customer ?? (await supabase.from("customers")
+    .select("id").eq("phone", booking.customer_phone).maybeSingle()).data
 
   // Create booking - converting a lead means payment was collected (that's
   // what "converted" means in this workflow, unlike a fresh booking which
@@ -167,7 +170,7 @@ export async function convertLeadToBooking(
     .insert({
       ...booking,
       booking_number: "",
-      customer_id: customer?.id || null,
+      customer_id: linkedCustomer?.id || null,
       status: "confirmed",
       payment_status: "paid",
       add_ons_amount: 0,
@@ -178,8 +181,8 @@ export async function convertLeadToBooking(
 
   if (error) throw error
 
-  if (customer?.id) {
-    await supabase.rpc("update_customer_stats", { p_customer_id: customer.id })
+  if (linkedCustomer?.id) {
+    await supabase.rpc("update_customer_stats", { p_customer_id: linkedCustomer.id })
   }
 
   // Mark lead converted
