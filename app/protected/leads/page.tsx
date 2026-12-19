@@ -32,7 +32,6 @@ import {
   convertLeadToBooking, type Lead,
 } from "@/lib/actions/leads"
 import { getPackages, type Package } from "@/lib/actions/packages"
-import { getTimeSlots, type TimeSlot } from "@/lib/actions/settings"
 import { getWebsiteBookingSlots } from "@/lib/booking-periods"
 import { useBrand } from "@/hooks/use-brand"
 import { toast } from "sonner"
@@ -370,7 +369,6 @@ export default function LeadsPage() {
   const { activeCity, isReady } = useBrand()
   const [leads, setLeads] = useState<Lead[]>([])
   const [packages, setPackages] = useState<Package[]>([])
-  const [timeSlots, setTimeSlots] = useState<TimeSlot[]>([])
   const [stats, setStats] = useState({ total: 0, new: 0, contacted: 0, qualified: 0, converted: 0, lost: 0 })
   const [loading, setLoading] = useState(true)
   const [searchQuery, setSearchQuery] = useState("")
@@ -396,10 +394,10 @@ export default function LeadsPage() {
   // Sync with global activeCity
   useEffect(() => {
     if (isReady) {
-      setAddForm((f) => ({
-        ...f,
-        outlet: activeCity === "all" ? "Vadodara" : activeCity
-      }))
+      const outlet = activeCity === "all" ? "Vadodara" : activeCity
+      setAddForm((form) => form.outlet === outlet
+        ? form
+        : { ...form, outlet, preferred_time: "", package_name: "" })
     }
   }, [activeCity, isReady])
 
@@ -422,10 +420,9 @@ export default function LeadsPage() {
 
   useEffect(() => {
     let active = true
-    Promise.all([getPackages(), getTimeSlots()]).then(([packages, slots]) => {
+    getPackages().then((packages) => {
       if (!active) return
       setPackages(packages)
-      setTimeSlots(slots)
     }).catch(() => {
       if (active) toast.error("Failed to load lead form options")
     })
@@ -607,8 +604,8 @@ export default function LeadsPage() {
                     <Select value={addForm.preferred_time} onValueChange={(v) => setAddForm((f) => ({ ...f, preferred_time: v }))}>
                       <SelectTrigger><SelectValue placeholder="Any" /></SelectTrigger>
                       <SelectContent>
-                        {timeSlots.map((slot) => (
-                          <SelectItem key={slot.id} value={slot.slot_name}>{slot.slot_name}</SelectItem>
+                        {getWebsiteBookingSlots(addForm.outlet, addForm.package_name).map((slot) => (
+                          <SelectItem key={slot.label} value={slot.label}>{slot.label}</SelectItem>
                         ))}
                       </SelectContent>
                     </Select>
@@ -631,7 +628,7 @@ export default function LeadsPage() {
                   </div>
                   <div className="space-y-1.5">
                     <Label>Outlet</Label>
-                    <Select value={addForm.outlet} onValueChange={(v) => setAddForm((f) => ({ ...f, outlet: v }))}>
+                    <Select value={addForm.outlet} onValueChange={(v) => setAddForm((f) => ({ ...f, outlet: v, preferred_time: "", package_name: "" }))}>
                       <SelectTrigger><SelectValue placeholder="Any" /></SelectTrigger>
                       <SelectContent>
                         <SelectItem value="Vadodara">Vadodara</SelectItem>
@@ -643,10 +640,10 @@ export default function LeadsPage() {
                 <div className="grid grid-cols-2 gap-3">
                   <div className="space-y-1.5">
                     <Label>Package</Label>
-                    <Select value={addForm.package_name} onValueChange={(v) => setAddForm((f) => ({ ...f, package_name: v }))}>
+                    <Select value={addForm.package_name} onValueChange={(v) => setAddForm((f) => ({ ...f, package_name: v, preferred_time: "" }))}>
                       <SelectTrigger><SelectValue placeholder="None" /></SelectTrigger>
                       <SelectContent>
-                        {packages.map((pkg) => (
+                        {packages.filter((pkg) => pkg.outlet === addForm.outlet && pkg.is_active).map((pkg) => (
                           <SelectItem key={pkg.id} value={pkg.name}>{pkg.name}</SelectItem>
                         ))}
                       </SelectContent>

@@ -14,31 +14,31 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Switch } from "@/components/ui/switch"
 import { Textarea } from "@/components/ui/textarea"
 import {
-  Building2, Clock, Users, Bell, FileText, Plus, Edit, Trash2,
+  Building2, Users, Bell, Plus, Edit, Trash2,
   MapPin, Phone, Mail, Settings2, MessageSquare, Loader2, ShieldCheck,
 } from "lucide-react"
 import { toast } from "sonner"
 import {
   getOutlets, createOutlet, updateOutlet, toggleOutletActive,
-  getTimeSlots, createTimeSlot, toggleTimeSlotActive, deleteTimeSlot,
   getUserRoles, createStaffUser, updateUserRole,
   getBusinessSettings, updateBusinessSettings,
-  type Outlet, type TimeSlot, type UserRole, type BusinessSettings,
+  type Outlet, type UserRole, type BusinessSettings,
 } from "@/lib/actions/settings"
 import { getTemplates, saveTemplate, deleteTemplate, type MessageTemplate } from "@/lib/actions/marketing"
 import { getWhatsAppHubStatus, getAllWhatsAppSessions, startWhatsAppPairing, getWhatsAppQr, disconnectWhatsApp } from "@/lib/actions/whatsapp"
 import { uploadMedia } from "@/lib/actions/media"
 
 const defaultOutletForm = { name: "", city: "", address: "", phone: "", email: "", capacity: 8, logo_url: "" }
-const defaultSlotForm = { slot_name: "", start_time: "16:00", end_time: "17:30", capacity: 1 }
 const defaultTemplateForm = { name: "", body: "", category: "transactional" }
 const defaultUserForm = { email: "", password: "", name: "", role: "staff", outlet_access: "all" }
 const roleLabels: Record<string, string> = { admin: "Admin", manager: "Manager", agent: "Agent", staff: "Staff" }
 
 function SettingsPageInner() {
   const searchParams = useSearchParams()
-  const initialTab = searchParams.get("tab") || "outlets"
-  const [activeTab, setActiveTab] = useState(initialTab)
+  const requestedTab = searchParams.get("tab") ?? ""
+  const [activeTab, setActiveTab] = useState(
+    ["outlets", "users", "notifications", "general"].includes(requestedTab) ? requestedTab : "outlets"
+  )
 
   // Outlets
   const [outlets, setOutlets] = useState<Outlet[]>([])
@@ -47,12 +47,6 @@ function SettingsPageInner() {
   const [outletForm, setOutletForm] = useState(defaultOutletForm)
   const [savingOutlet, setSavingOutlet] = useState(false)
   const [uploadingLogo, setUploadingLogo] = useState(false)
-
-  // Time slots
-  const [slots, setSlots] = useState<TimeSlot[]>([])
-  const [showAddSlot, setShowAddSlot] = useState(false)
-  const [slotForm, setSlotForm] = useState(defaultSlotForm)
-  const [savingSlot, setSavingSlot] = useState(false)
 
   // Templates (notifications tab)
   const [templates, setTemplates] = useState<MessageTemplate[]>([])
@@ -77,7 +71,7 @@ function SettingsPageInner() {
   const [userForm, setUserForm] = useState(defaultUserForm)
   const [savingUser, setSavingUser] = useState(false)
 
-  // Business settings (general + policies)
+  // Business settings (general)
   const [business, setBusiness] = useState<BusinessSettings | null>(null)
   const [businessForm, setBusinessForm] = useState<BusinessSettings | null>(null)
   const [savingBusiness, setSavingBusiness] = useState(false)
@@ -87,12 +81,11 @@ function SettingsPageInner() {
   const load = useCallback(async () => {
     setLoading(true)
     try {
-      const [o, s, t, u, b, wa, waSessions] = await Promise.all([
-        getOutlets(), getTimeSlots(), getTemplates(), getUserRoles(), getBusinessSettings(), getWhatsAppHubStatus(),
+      const [o, t, u, b, wa, waSessions] = await Promise.all([
+        getOutlets(), getTemplates(), getUserRoles(), getBusinessSettings(), getWhatsAppHubStatus(),
         getAllWhatsAppSessions(),
       ])
       setOutlets(o)
-      setSlots(s)
       setTemplates(t)
       setUsers(u)
       setBusiness(b)
@@ -166,36 +159,6 @@ function SettingsPageInner() {
       toast.error("Failed to save outlet")
     } finally {
       setSavingOutlet(false)
-    }
-  }
-
-  // ── Time Slots ──────────────────────────────────────────────────────────────
-  const handleSaveSlot = async () => {
-    if (!slotForm.slot_name.trim()) {
-      toast.error("Slot name is required")
-      return
-    }
-    setSavingSlot(true)
-    try {
-      await createTimeSlot(slotForm)
-      toast.success("Time slot added")
-      setShowAddSlot(false)
-      setSlotForm(defaultSlotForm)
-      load()
-    } catch {
-      toast.error("Failed to save time slot")
-    } finally {
-      setSavingSlot(false)
-    }
-  }
-
-  const handleDeleteSlot = async (id: string) => {
-    try {
-      await deleteTimeSlot(id)
-      toast.success("Time slot removed")
-      load()
-    } catch {
-      toast.error("Failed to remove time slot")
     }
   }
 
@@ -348,7 +311,7 @@ function SettingsPageInner() {
         <div>
           <h1 className="text-2xl md:text-3xl font-bold tracking-tight">Settings</h1>
           <p className="text-muted-foreground">
-            Configure outlets, time slots, users, and system preferences
+            Manage outlets, users, notifications, and general settings
           </p>
         </div>
       </div>
@@ -359,10 +322,6 @@ function SettingsPageInner() {
             <Building2 className="h-4 w-4" />
             Outlets
           </TabsTrigger>
-          <TabsTrigger value="slots" className="flex items-center gap-2">
-            <Clock className="h-4 w-4" />
-            Time Slots
-          </TabsTrigger>
           <TabsTrigger value="users" className="flex items-center gap-2">
             <Users className="h-4 w-4" />
             Users & Roles
@@ -370,10 +329,6 @@ function SettingsPageInner() {
           <TabsTrigger value="notifications" className="flex items-center gap-2">
             <Bell className="h-4 w-4" />
             Notifications
-          </TabsTrigger>
-          <TabsTrigger value="policies" className="flex items-center gap-2">
-            <FileText className="h-4 w-4" />
-            Policies
           </TabsTrigger>
           <TabsTrigger value="general" className="flex items-center gap-2">
             <Settings2 className="h-4 w-4" />
@@ -524,90 +479,6 @@ function SettingsPageInner() {
           )}
         </TabsContent>
 
-        {/* Time Slots Tab — real data */}
-        <TabsContent value="slots" className="mt-4 space-y-4">
-          <div className="flex justify-between items-center">
-            <h2 className="text-lg font-semibold">Time Slot Configuration</h2>
-            <Dialog open={showAddSlot} onOpenChange={setShowAddSlot}>
-              <DialogTrigger asChild>
-                <Button size="sm">
-                  <Plus className="h-4 w-4 mr-2" />
-                  Add Time Slot
-                </Button>
-              </DialogTrigger>
-              <DialogContent>
-                <DialogHeader>
-                  <DialogTitle>Add Time Slot</DialogTitle>
-                  <DialogDescription>Create a new booking time slot</DialogDescription>
-                </DialogHeader>
-                <div className="grid gap-4 py-4">
-                  <div className="grid gap-2">
-                    <Label>Slot Name</Label>
-                    <Input placeholder="e.g., Evening Special" value={slotForm.slot_name} onChange={(e) => setSlotForm((f) => ({ ...f, slot_name: e.target.value }))} />
-                  </div>
-                  <div className="grid grid-cols-2 gap-4">
-                    <div className="grid gap-2">
-                      <Label>Start Time</Label>
-                      <Input type="time" value={slotForm.start_time} onChange={(e) => setSlotForm((f) => ({ ...f, start_time: e.target.value }))} />
-                    </div>
-                    <div className="grid gap-2">
-                      <Label>End Time</Label>
-                      <Input type="time" value={slotForm.end_time} onChange={(e) => setSlotForm((f) => ({ ...f, end_time: e.target.value }))} />
-                    </div>
-                  </div>
-                </div>
-                <DialogFooter>
-                  <Button variant="outline" onClick={() => setShowAddSlot(false)}>Cancel</Button>
-                  <Button onClick={handleSaveSlot} disabled={savingSlot}>
-                    {savingSlot && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
-                    Add Slot
-                  </Button>
-                </DialogFooter>
-              </DialogContent>
-            </Dialog>
-          </div>
-
-          <Card>
-            <CardContent className="p-0">
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Slot Name</TableHead>
-                    <TableHead>Start Time</TableHead>
-                    <TableHead>End Time</TableHead>
-                    <TableHead className="text-center">Active</TableHead>
-                    <TableHead className="w-12"></TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {loading ? (
-                    <TableRow><TableCell colSpan={5} className="text-center text-muted-foreground py-8">Loading…</TableCell></TableRow>
-                  ) : slots.length === 0 ? (
-                    <TableRow><TableCell colSpan={5} className="text-center text-muted-foreground py-8">No time slots yet</TableCell></TableRow>
-                  ) : (
-                    slots.map((slot) => (
-                      <TableRow key={slot.id}>
-                        <TableCell className="font-medium">{slot.slot_name}</TableCell>
-                        <TableCell>{slot.start_time}</TableCell>
-                        <TableCell>{slot.end_time}</TableCell>
-                        <TableCell className="text-center">
-                          <Switch checked={slot.is_active} onCheckedChange={(v) => toggleTimeSlotActive(slot.id, v).then(load)} />
-                        </TableCell>
-                        <TableCell>
-                          <Button variant="ghost" size="icon" onClick={() => handleDeleteSlot(slot.id)}>
-                            <Trash2 className="h-4 w-4 text-destructive" />
-                          </Button>
-                        </TableCell>
-                      </TableRow>
-                    ))
-                  )}
-                </TableBody>
-              </Table>
-            </CardContent>
-          </Card>
-        </TabsContent>
-
-        {/* Users Tab — real, backed by user_roles + Supabase Auth Admin API */}
         <TabsContent value="users" className="mt-4 space-y-4">
           <div className="flex justify-between items-center">
             <h2 className="text-lg font-semibold">User Management</h2>
@@ -755,7 +626,7 @@ function SettingsPageInner() {
           </Card>
         </TabsContent>
 
-        {/* Notifications Tab — templates are real (shared with Marketing), integrations are not wired */}
+        {/* Notifications */}
         <TabsContent value="notifications" className="mt-4 space-y-4">
           {!waStatus?.configured ? (
             <Card>
@@ -870,7 +741,7 @@ function SettingsPageInner() {
               <DialogContent>
                 <DialogHeader>
                   <DialogTitle>New Template</DialogTitle>
-                  <DialogDescription>Shared with the Marketing page</DialogDescription>
+                  <DialogDescription>Used for CRM notifications</DialogDescription>
                 </DialogHeader>
                 <div className="grid gap-4 py-4">
                   <div className="grid gap-2">
@@ -883,7 +754,6 @@ function SettingsPageInner() {
                       <SelectTrigger><SelectValue /></SelectTrigger>
                       <SelectContent>
                         <SelectItem value="transactional">Transactional</SelectItem>
-                        <SelectItem value="marketing">Marketing</SelectItem>
                         <SelectItem value="promotional">Promotional</SelectItem>
                       </SelectContent>
                     </Select>
@@ -943,133 +813,6 @@ function SettingsPageInner() {
           </Card>
         </TabsContent>
 
-        {/* Policies Tab — real, backed by business_settings */}
-        <TabsContent value="policies" className="mt-4 space-y-4">
-          <h2 className="text-lg font-semibold">Business Policies</h2>
-          {!businessForm ? (
-            <p className="text-sm text-muted-foreground py-8 text-center">Loading…</p>
-          ) : (
-            <div className="grid gap-4 md:grid-cols-2">
-              <Card>
-                <CardHeader>
-                  <CardTitle className="text-base">Payment Policy</CardTitle>
-                </CardHeader>
-                <CardContent className="space-y-4">
-                  <div className="flex items-center justify-between">
-                    <div>
-                      <p className="font-medium">Full Payment Required</p>
-                      <p className="text-sm text-muted-foreground">100% advance to confirm booking</p>
-                    </div>
-                    <Switch
-                      checked={businessForm.full_payment_required}
-                      onCheckedChange={(v) => setBusinessForm((f) => f && { ...f, full_payment_required: v })}
-                    />
-                  </div>
-                  <div className="grid gap-2">
-                    <Label>Minimum Advance (%)</Label>
-                    <Select
-                      value={String(businessForm.min_advance_percent)}
-                      onValueChange={(v) => setBusinessForm((f) => f && { ...f, min_advance_percent: Number(v) })}
-                    >
-                      <SelectTrigger><SelectValue /></SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="50">50%</SelectItem>
-                        <SelectItem value="75">75%</SelectItem>
-                        <SelectItem value="100">100%</SelectItem>
-                      </SelectContent>
-                    </Select>
-                  </div>
-                </CardContent>
-              </Card>
-
-              <Card>
-                <CardHeader>
-                  <CardTitle className="text-base">Cancellation Policy</CardTitle>
-                </CardHeader>
-                <CardContent className="space-y-2">
-                  <Textarea
-                    rows={4}
-                    value={businessForm.cancellation_policy}
-                    onChange={(e) => setBusinessForm((f) => f && { ...f, cancellation_policy: e.target.value })}
-                  />
-                </CardContent>
-              </Card>
-
-              <Card>
-                <CardHeader>
-                  <CardTitle className="text-base">Booking Rules</CardTitle>
-                </CardHeader>
-                <CardContent className="space-y-3">
-                  <div className="flex items-center justify-between">
-                    <Label>Minimum advance booking</Label>
-                    <Select
-                      value={String(businessForm.min_advance_booking_hours)}
-                      onValueChange={(v) => setBusinessForm((f) => f && { ...f, min_advance_booking_hours: Number(v) })}
-                    >
-                      <SelectTrigger className="w-[110px]"><SelectValue /></SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="1">1 hour</SelectItem>
-                        <SelectItem value="2">2 hours</SelectItem>
-                        <SelectItem value="4">4 hours</SelectItem>
-                        <SelectItem value="24">24 hours</SelectItem>
-                      </SelectContent>
-                    </Select>
-                  </div>
-                  <div className="flex items-center justify-between">
-                    <Label>Maximum advance booking</Label>
-                    <Select
-                      value={String(businessForm.max_advance_booking_days)}
-                      onValueChange={(v) => setBusinessForm((f) => f && { ...f, max_advance_booking_days: Number(v) })}
-                    >
-                      <SelectTrigger className="w-[110px]"><SelectValue /></SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="7">7 days</SelectItem>
-                        <SelectItem value="14">14 days</SelectItem>
-                        <SelectItem value="30">30 days</SelectItem>
-                        <SelectItem value="60">60 days</SelectItem>
-                      </SelectContent>
-                    </Select>
-                  </div>
-                </CardContent>
-              </Card>
-
-              <Card>
-                <CardHeader>
-                  <CardTitle className="text-base">Tax Settings</CardTitle>
-                </CardHeader>
-                <CardContent className="space-y-3">
-                  <div className="flex items-center justify-between">
-                    <Label>GST Rate</Label>
-                    <Select
-                      value={String(businessForm.gst_rate)}
-                      onValueChange={(v) => setBusinessForm((f) => f && { ...f, gst_rate: Number(v) })}
-                    >
-                      <SelectTrigger className="w-[110px]"><SelectValue /></SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="5">5%</SelectItem>
-                        <SelectItem value="12">12%</SelectItem>
-                        <SelectItem value="18">18%</SelectItem>
-                      </SelectContent>
-                    </Select>
-                  </div>
-                  <div className="flex items-center justify-between">
-                    <span className="text-sm">Prices inclusive of tax</span>
-                    <Switch
-                      checked={businessForm.prices_inclusive_tax}
-                      onCheckedChange={(v) => setBusinessForm((f) => f && { ...f, prices_inclusive_tax: v })}
-                    />
-                  </div>
-                </CardContent>
-              </Card>
-            </div>
-          )}
-          <Button onClick={handleSaveBusiness} disabled={!businessDirty || savingBusiness}>
-            {savingBusiness && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
-            Save Policies
-          </Button>
-        </TabsContent>
-
-        {/* General Tab — real, backed by business_settings */}
         <TabsContent value="general" className="mt-4 space-y-4">
           <h2 className="text-lg font-semibold">General Settings</h2>
           {!businessForm ? (

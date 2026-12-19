@@ -16,7 +16,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSepara
 import { Checkbox } from "@/components/ui/checkbox"
 import {
   Search, Plus, Phone, Mail, Calendar, Users, Star, TrendingUp,
-  MoreVertical, MessageSquare, Gift, Heart, Download, Filter, Send,
+  MoreVertical, MessageSquare, Gift, Heart, Download, Filter,
   Edit, Eye, Tag, IndianRupee, MapPin, Clock, Cake, PartyPopper,
   ChevronRight, RefreshCw, Trash2,
 } from "lucide-react"
@@ -230,7 +230,7 @@ function CustomersPageInner() {
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl md:text-3xl font-bold tracking-tight">Customer Database</h1>
-          <p className="text-muted-foreground">Manage your customer relationships and send targeted campaigns</p>
+          <p className="text-muted-foreground">Manage customer profiles and booking history</p>
         </div>
         <div className="flex gap-2">
           <Button variant="outline" size="icon" onClick={load} disabled={loading}>
@@ -452,9 +452,6 @@ function CustomersPageInner() {
                     </DialogFooter>
                   </DialogContent>
                 </Dialog>
-                <Button variant="outline" size="sm" asChild>
-                  <Link href="/protected/marketing"><Send className="h-4 w-4 mr-2" />Build Campaign</Link>
-                </Button>
                 <Button variant="ghost" size="sm" onClick={() => setSelectedCustomers([])}>Clear</Button>
               </div>
             </div>

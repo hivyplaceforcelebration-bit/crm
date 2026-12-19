@@ -9,7 +9,6 @@ import {
   LayoutDashboard,
   Users,
   ClipboardList,
-  Package,
   Receipt,
   Settings,
   BarChart3,
@@ -35,7 +34,6 @@ const sidebarItems = [
   { name: "Leads & Enquiries", href: "/protected/leads", icon: UserPlus },
   { name: "Bookings", href: "/protected/bookings", icon: ClipboardList },
   { name: "Customers", href: "/protected/customers", icon: Users },
-  { name: "Packages", href: "/protected/packages", icon: Package },
   { name: "Invoices", href: "/protected/invoices", icon: Receipt },
   { name: "Analytics", href: "/protected/analytics", icon: BarChart3 },
   { name: "Staff & Payroll", href: "/protected/staff", icon: UserCog },
@@ -44,10 +42,8 @@ const sidebarItems = [
 const settingsItems = [
   { name: "General Settings", href: "/protected/settings?tab=general" },
   { name: "Outlets", href: "/protected/settings?tab=outlets" },
-  { name: "Time Slots", href: "/protected/settings?tab=slots" },
   { name: "Users & Roles", href: "/protected/settings?tab=users" },
   { name: "Templates", href: "/protected/settings?tab=notifications" },
-  { name: "Policies", href: "/protected/settings?tab=policies" },
 ]
 
 export function CRMSidebar() {

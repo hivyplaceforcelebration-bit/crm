@@ -14,7 +14,6 @@ import {
   ChevronRight,
   Settings,
   Receipt,
-  MessageCircle,
   BarChart3,
   UserCog,
   CalendarDays
@@ -33,9 +32,7 @@ const bottomTabs = [
 
 const moreItems = [
   { name: "Calendar", href: "/protected/calendar", icon: CalendarDays },
-  { name: "Packages", href: "/protected/packages", icon: Coffee },
   { name: "Invoices", href: "/protected/invoices", icon: Receipt },
-  { name: "Marketing", href: "/protected/marketing", icon: MessageCircle },
   { name: "Analytics", href: "/protected/analytics", icon: BarChart3 },
   { name: "Staff & Payroll", href: "/protected/staff", icon: UserCog },
   { name: "Settings", href: "/protected/settings", icon: Settings },

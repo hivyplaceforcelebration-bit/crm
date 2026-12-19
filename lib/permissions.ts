@@ -8,12 +8,10 @@ export const ROLE_ROUTES: Record<string, string[]> = {
     "/protected/dashboard",
     "/protected/bookings",
     "/protected/customers",
-    "/protected/packages",
     "/protected/invoices",
     "/protected/analytics",
     "/protected/staff",
     "/protected/calendar",
-    "/protected/marketing",
   ],
   agent: [
     "/protected/dashboard",
@@ -22,7 +20,6 @@ export const ROLE_ROUTES: Record<string, string[]> = {
     "/protected/customers",
     "/protected/invoices",
     "/protected/calendar",
-    "/protected/marketing",
   ],
   staff: [
     "/protected/dashboard",
