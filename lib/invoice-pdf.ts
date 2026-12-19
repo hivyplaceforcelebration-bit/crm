@@ -1,12 +1,9 @@
-import PDFDocument from "pdfkit"
+import PDFDocument, * as pdfkit from "pdfkit"
 import Helvetica from "pdfkit/standard-fonts/Helvetica"
 import HelveticaBold from "pdfkit/standard-fonts/HelveticaBold"
 import TimesRoman from "pdfkit/standard-fonts/TimesRoman"
 
-const registerStdFonts = (PDFDocument as typeof PDFDocument & {
-  registerStdFonts: (...fonts: unknown[]) => void
-}).registerStdFonts
-registerStdFonts(Helvetica, HelveticaBold, TimesRoman)
+(pdfkit as unknown as { registerStdFonts: (...fonts: unknown[]) => void }).registerStdFonts(Helvetica, HelveticaBold, TimesRoman)
 
 import { join } from "node:path"
 import ffcWordmark from "../public/invoice-assets/ffc-wordmark.json"
