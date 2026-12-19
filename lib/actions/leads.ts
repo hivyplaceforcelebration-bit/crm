@@ -32,34 +32,41 @@ export type Lead = {
   created_at: string
 }
 
-export async function getLeads(filters?: {
+type LeadFilters = {
   status?: string
   source?: string
   outlet?: string
-  limit?: number
-}) {
+}
+
+async function leadQuery(filters?: LeadFilters, count?: "exact") {
   const supabase = await createClient()
-  let query = supabase
-    .from("leads")
-    .select("*")
+  let query = supabase.from("leads").select("*", { count })
     .order("created_at", { ascending: false })
+    .order("id", { ascending: false })
 
-  if (filters?.status && filters.status !== "all") {
-    query = query.eq("status", filters.status)
-  }
-  if (filters?.source && filters.source !== "all") {
-    query = query.eq("lead_source", filters.source)
-  }
-  if (filters?.outlet && filters.outlet !== "all") {
-    query = query.eq("outlet", filters.outlet)
-  }
-  if (filters?.limit) {
-    query = query.limit(filters.limit)
-  }
+  if (filters?.status && filters.status !== "all") query = query.eq("status", filters.status)
+  if (filters?.source && filters.source !== "all") query = query.eq("lead_source", filters.source)
+  if (filters?.outlet && filters.outlet !== "all") query = query.eq("outlet", filters.outlet)
 
-  const { data, error } = await query
+  return { query }
+}
+
+export async function getLeads(filters?: LeadFilters & { limit?: number }) {
+  const { query } = await leadQuery(filters)
+  const { data, error } = await (filters?.limit ? query.limit(filters.limit) : query)
   if (error) throw error
   return data as Lead[]
+}
+
+export async function getLeadPage(filters: LeadFilters & { page: number; search: string }) {
+  const { query } = await leadQuery(filters, "exact")
+  const search = filters.search.trim().slice(0, 120).replace(/[\\"]/g, "\\$&")
+  if (search) query.or(`name.ilike."%${search}%",phone.ilike."%${search}%"`)
+
+  const start = Math.max(0, filters.page - 1) * 20
+  const { data, error, count } = await query.range(start, start + 19)
+  if (error) throw error
+  return { leads: data as Lead[], total: count ?? 0 }
 }
 
 export async function createLead(lead: {

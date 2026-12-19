@@ -1,8 +1,10 @@
 "use client"
 
+import Image from "next/image"
+import { Playfair_Display } from "next/font/google"
 import type { User } from "@supabase/supabase-js"
 import { Button } from "@/components/ui/button"
-import { Coffee, LogOut, Building } from "lucide-react"
+import { LogOut, Building } from "lucide-react"
 import { createClient } from "@/lib/supabase/client"
 import { useRouter } from "next/navigation"
 import {
@@ -17,9 +19,11 @@ import { Avatar, AvatarFallback } from "@/components/ui/avatar"
 import { useBrand, type ActiveCity } from "@/hooks/use-brand"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 
+const playfair = Playfair_Display({ subsets: ["latin"], weight: "700" })
+
 export function DashboardHeader({ user }: { user: User }) {
   const router = useRouter()
-  const { activeCity, activeBrand, setActiveCity } = useBrand()
+  const { activeCity, setActiveCity } = useBrand()
 
   const handleSignOut = async () => {
     const supabase = createClient()
@@ -38,13 +42,15 @@ export function DashboardHeader({ user }: { user: User }) {
   return (
     <header className="sticky top-0 z-40 border-b border-border/70 bg-background/85 backdrop-blur-xl">
       <div className="flex h-14 items-center justify-between px-4 sm:px-6 gap-2">
-        {/* Dynamic Logo/Brand Text */}
-        <div className="flex items-center gap-2">
-          <span className="grid size-8 shrink-0 place-items-center rounded-xl bg-primary text-primary-foreground"><Coffee className="size-4" /></span>
-          <span className="font-bold text-primary tracking-tight text-sm sm:text-base">
-            {activeBrand.logoText}
+        {activeCity === "Surat" ? (
+          <Image src="/hivy-logo.avif" alt="HIVY" width={108} height={70} priority className="h-auto w-[62px] shrink-0 brightness-[0.62] contrast-110 sm:w-[70px]" />
+        ) : (
+          <span className={`${playfair.className} flex shrink-0 flex-col text-xs font-bold leading-none text-amber-700 sm:text-sm`}>
+            <span>Friends</span>
+            <span>Factory</span>
+            <span>Cafe</span>
           </span>
-        </div>
+        )}
 
         {/* Spacer on desktop, center-right content on mobile */}
         <div className="flex-1 flex items-center justify-end gap-2 sm:gap-3">

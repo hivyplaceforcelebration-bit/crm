@@ -1,15 +1,15 @@
 "use client"
 
-import { useState, useEffect, useCallback } from "react"
+import { useState, useEffect } from "react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import {
   Plus, Search, Filter, Phone,
   MoreHorizontal, Clock, RefreshCw, Users, Target,
-  Zap, CheckCircle2, IndianRupee, ChevronRight,
+  Zap, CheckCircle2, IndianRupee, ChevronLeft, ChevronRight,
 } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
+import { Card, CardContent } from "@/components/ui/card"
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem,
   DropdownMenuSeparator, DropdownMenuTrigger,
@@ -28,7 +28,7 @@ import {
 } from "@/components/ui/table"
 import { Separator } from "@/components/ui/separator"
 import {
-  getLeads, createLead, updateLeadStatus, deleteLead, getLeadStats,
+  getLeadPage, createLead, updateLeadStatus, deleteLead, getLeadStats,
   convertLeadToBooking, type Lead,
 } from "@/lib/actions/leads"
 import { getPackages, type Package } from "@/lib/actions/packages"
@@ -333,6 +333,39 @@ function ConvertDialog({
 
 // ─── Main Page ───────────────────────────────────────────────────────────────
 
+function leadDetailFields(lead: Lead) {
+  const formNotes = new Map<string, string>()
+  const notes = (lead.notes ?? "").split(/\r?\n/).filter((line) => {
+    const match = line.match(/^\s*\*?(partner name|city|preferred time|food preference|selected package|package|interested in):\*?\s*(.+)$/i)
+    if (!match) return true
+    const [, label, value] = match
+    formNotes.set(label.toLowerCase(), value.trim())
+    return false
+  }).join("\n").trim()
+
+  const fields = [
+    ["Partner Name", formNotes.get("partner name")],
+    ["Phone", lead.phone],
+    ["WhatsApp", lead.whatsapp_number !== lead.phone ? lead.whatsapp_number : null],
+    ["Email", lead.email],
+    ["City", formNotes.get("city")],
+    ["Outlet", lead.outlet],
+    ["Occasion", lead.occasion_type?.replaceAll("_", " ")],
+    ["Preferred Date", lead.preferred_date && new Date(lead.preferred_date).toLocaleDateString("en-IN", {
+      timeZone: "Asia/Kolkata", day: "numeric", month: "short", year: "numeric",
+    })],
+    ["Preferred Time", lead.preferred_time || formNotes.get("preferred time")],
+    ["Food Preference", formNotes.get("food preference")],
+    ["Package", lead.package_name || formNotes.get("selected package") || formNotes.get("package")],
+    ["Interested In", formNotes.get("interested in")],
+    ["Source", lead.lead_source],
+    ["Enquiry Channel", lead.enquiry_channel],
+    ["Status", statusConfig[lead.status]?.label || lead.status],
+    ["Notes", notes],
+  ]
+  return fields.filter(([, value]) => value)
+}
+
 export default function LeadsPage() {
   const { activeCity, isReady } = useBrand()
   const [leads, setLeads] = useState<Lead[]>([])
@@ -342,6 +375,18 @@ export default function LeadsPage() {
   const [loading, setLoading] = useState(true)
   const [searchQuery, setSearchQuery] = useState("")
   const [statusFilter, setStatusFilter] = useState("all")
+  const [total, setTotal] = useState(0)
+  const [failed, setFailed] = useState(false)
+  const [revision, setRevision] = useState(0)
+  const scope = JSON.stringify([activeCity, statusFilter, searchQuery])
+  const [pagination, setPagination] = useState({ scope, page: 1 })
+  const page = pagination.scope === scope ? pagination.page : 1
+  const lastPage = Math.max(1, Math.ceil(total / 20))
+  const goToPage = (page: number) => {
+    setLoading(true)
+    setPagination({ scope, page })
+    document.getElementById("lead-results")?.scrollIntoView({ block: "start" })
+  }
   const [showAddDialog, setShowAddDialog] = useState(false)
   const [saving, setSaving] = useState(false)
   const [addForm, setAddForm] = useState(defaultAddForm)
@@ -358,35 +403,64 @@ export default function LeadsPage() {
     }
   }, [activeCity, isReady])
 
-  const load = useCallback(async () => {
-    if (!isReady) return
+  const load = () => {
     setLoading(true)
-    try {
-      const cityFilter = activeCity === "all" ? undefined : activeCity
-      const [lData, lStats, pkgs, slots] = await Promise.all([
-        getLeads({ status: statusFilter, outlet: cityFilter }),
-        getLeadStats(cityFilter),
-        getPackages(),
-        getTimeSlots(),
-      ])
-      setLeads(lData)
-      setStats(lStats)
-      setPackages(pkgs)
+    setRevision((value) => value + 1)
+  }
+
+  useEffect(() => {
+    if (!isReady) return
+    let active = true
+    const outlet = activeCity === "all" ? undefined : activeCity
+    getLeadStats(outlet).then((data) => {
+      if (active) setStats(data)
+    }).catch(() => {
+      if (active) toast.error("Failed to load lead totals")
+    })
+    return () => { active = false }
+  }, [isReady, activeCity, revision])
+
+  useEffect(() => {
+    let active = true
+    Promise.all([getPackages(), getTimeSlots()]).then(([packages, slots]) => {
+      if (!active) return
+      setPackages(packages)
       setTimeSlots(slots)
-    } catch {
-      toast.error("Failed to load leads")
-    } finally {
-      setLoading(false)
+    }).catch(() => {
+      if (active) toast.error("Failed to load lead form options")
+    })
+    return () => { active = false }
+  }, [revision])
+
+  useEffect(() => {
+    if (!isReady) return
+    let active = true
+    setLoading(true)
+    setFailed(false)
+    const timer = setTimeout(async () => {
+      try {
+        const outlet = activeCity === "all" ? undefined : activeCity
+        const result = await getLeadPage({ status: statusFilter, outlet, search: searchQuery, page })
+        if (!active) return
+        const last = Math.max(1, Math.ceil(result.total / 20))
+        if (page > last) {
+          setPagination({ scope, page: last })
+          return
+        }
+        setLeads(result.leads)
+        setTotal(result.total)
+        setLoading(false)
+      } catch {
+        if (!active) return
+        setFailed(true)
+        setLoading(false)
+      }
+    }, searchQuery ? 250 : 0)
+    return () => {
+      active = false
+      clearTimeout(timer)
     }
-  }, [statusFilter, activeCity, isReady])
-
-  useEffect(() => { load() }, [load])
-
-  const filteredLeads = leads.filter((l) => {
-    const s = searchQuery.toLowerCase()
-    return !s || l.name.toLowerCase().includes(s) || l.phone.includes(s)
-  })
-
+  }, [statusFilter, searchQuery, scope, page, activeCity, isReady, revision])
 
   const handleCreate = async () => {
     if (!addForm.name || !addForm.phone) {
@@ -467,71 +541,19 @@ export default function LeadsPage() {
                 <DialogTitle>{viewingLead.name}</DialogTitle>
                 <DialogDescription>Lead details</DialogDescription>
               </DialogHeader>
-              <div className="grid gap-3 py-2 text-sm">
-                <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <div className="text-muted-foreground text-xs">Phone</div>
-                    <a href={`tel:${viewingLead.phone}`} className="hover:text-primary">{viewingLead.phone}</a>
-                  </div>
-                  <div>
-                    <div className="text-muted-foreground text-xs">Email</div>
-                    <div>{viewingLead.email || "—"}</div>
-                  </div>
-                </div>
-                <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <div className="text-muted-foreground text-xs">Occasion</div>
-                    <div className="capitalize">{occasionEmoji[viewingLead.occasion_type] || "✨"} {viewingLead.occasion_type.replace("_", " ")}</div>
-                  </div>
-                  <div>
-                    <div className="text-muted-foreground text-xs">Outlet</div>
-                    <div>{viewingLead.outlet || "—"}</div>
-                  </div>
-                </div>
-                <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <div className="text-muted-foreground text-xs">Preferred Date</div>
-                    <div>
-                      {viewingLead.preferred_date
-                        ? new Date(viewingLead.preferred_date).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })
-                        : "—"}
+              <div className="grid gap-3 py-1 text-sm">
+                <dl className="grid grid-cols-2 gap-x-4 gap-y-2.5">
+                  {leadDetailFields(viewingLead).map(([label, value]) => (
+                    <div key={label} className={label === "Notes" ? "col-span-2" : "min-w-0"}>
+                      <dt className="text-xs text-muted-foreground">{label}</dt>
+                      <dd className="whitespace-pre-wrap break-words">
+                        {label === "Phone" ? (
+                          <a href={`tel:${viewingLead.phone}`} className="hover:text-primary">{value}</a>
+                        ) : value}
+                      </dd>
                     </div>
-                  </div>
-                  <div>
-                    <div className="text-muted-foreground text-xs">Preferred Time</div>
-                    <div>{viewingLead.preferred_time || "—"}</div>
-                  </div>
-                </div>
-                <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <div className="text-muted-foreground text-xs">Package</div>
-                    <div>{viewingLead.package_name || "—"}</div>
-                  </div>
-                  <div>
-                    <div className="text-muted-foreground text-xs">Budget</div>
-                    <div>{viewingLead.budget_range || "—"}</div>
-                  </div>
-                </div>
-                <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <div className="text-muted-foreground text-xs">Source</div>
-                    <Badge variant="outline" className={`text-xs capitalize border mt-0.5 ${sourceColors[viewingLead.lead_source] || ""}`}>
-                      {viewingLead.lead_source}
-                    </Badge>
-                  </div>
-                  <div>
-                    <div className="text-muted-foreground text-xs">Status</div>
-                    <Badge variant="outline" className={`text-xs border mt-0.5 ${statusConfig[viewingLead.status]?.color || ""}`}>
-                      {statusConfig[viewingLead.status]?.label || viewingLead.status}
-                    </Badge>
-                  </div>
-                </div>
-                {viewingLead.notes && (
-                  <div>
-                    <div className="text-muted-foreground text-xs">Notes</div>
-                    <div className="whitespace-pre-wrap">{viewingLead.notes}</div>
-                  </div>
-                )}
+                  ))}
+                </dl>
                 <Separator />
                 <div className="text-muted-foreground text-xs">
                   Received {new Date(viewingLead.created_at).toLocaleString("en-IN", { day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit" })}
@@ -669,32 +691,30 @@ export default function LeadsPage() {
           { label: "Qualified", value: stats.qualified, color: "text-purple-600",   bg: "bg-purple-50" },
           { label: "Converted", value: stats.converted, color: "text-emerald-600",  bg: "bg-emerald-50" },
         ].map((s) => (
-          <Card key={s.label} className={`border-0 shadow-none ${s.bg || "bg-muted/40"}`}>
-            <CardHeader className="pb-1 pt-4 px-4">
-              <CardTitle className="text-xs font-medium text-muted-foreground">{s.label}</CardTitle>
-            </CardHeader>
-            <CardContent className="pb-4 px-4">
-              <div className={`text-2xl font-bold ${s.color}`}>{s.value}</div>
+          <div key={s.label} className={`rounded-xl border border-border/70 px-3 py-2.5 sm:px-4 ${s.bg || "bg-card"} ${s.label === "Total" ? "col-span-2 md:col-span-1" : ""}`}>
+            <p className="text-xs font-medium text-muted-foreground">{s.label}</p>
+            <div className="mt-0.5 flex flex-wrap items-baseline gap-x-2">
+              <p className={`text-xl font-semibold tabular-nums ${s.color}`}>{s.value}</p>
               {s.label === "Converted" && stats.total > 0 && (
-                <p className="text-xs text-muted-foreground mt-0.5">{conversionRate}% rate</p>
+                <p className="text-xs text-muted-foreground">{conversionRate}%</p>
               )}
-            </CardContent>
-          </Card>
+            </div>
+          </div>
         ))}
       </div>
 
       {/* Filters */}
-      <div className="flex gap-3">
-        <div className="relative flex-1 max-w-sm">
+      <div className="flex flex-wrap gap-3">
+        <div className="relative min-w-40 flex-1 max-w-sm">
           <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
           <Input
             placeholder="Search name or phone…"
             value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
+            onChange={(e) => { setLoading(true); setSearchQuery(e.target.value) }}
             className="pl-9"
           />
         </div>
-        <Select value={statusFilter} onValueChange={setStatusFilter}>
+        <Select value={statusFilter} onValueChange={(value) => { setLoading(true); setStatusFilter(value) }}>
           <SelectTrigger className="w-[160px]">
             <Filter className="mr-2 h-4 w-4" />
             <SelectValue />
@@ -708,13 +728,33 @@ export default function LeadsPage() {
         </Select>
       </div>
 
-      <Card>
+      <Card id="lead-results" className="scroll-mt-20" aria-busy={loading}>
         <CardContent className="p-0">
+          {!loading && !failed && total > 0 && (
+            <nav aria-label="Leads pages" className="flex flex-wrap items-center justify-between gap-2 border-b px-3 py-3">
+              <p className="text-sm text-muted-foreground" aria-live="polite">
+                {(page - 1) * 20 + 1}–{(page - 1) * 20 + leads.length} of {total} leads
+              </p>
+              <div className="flex gap-2">
+                <Button variant="outline" size="sm" disabled={page === 1} onClick={() => goToPage(page - 1)}>
+                  <ChevronLeft className="size-4" /> Previous
+                </Button>
+                <Button variant="outline" size="sm" disabled={page >= lastPage} onClick={() => goToPage(page + 1)}>
+                  Next <ChevronRight className="size-4" />
+                </Button>
+              </div>
+            </nav>
+          )}
           {loading ? (
             <div className="flex items-center justify-center py-16 text-muted-foreground">
               <RefreshCw className="mr-2 h-4 w-4 animate-spin" /> Loading…
             </div>
-          ) : filteredLeads.length === 0 ? (
+          ) : failed ? (
+            <div className="flex flex-col items-center gap-2 py-12">
+              <p role="alert" className="text-sm">Couldn’t load leads.</p>
+              <Button variant="outline" size="sm" onClick={load}>Try again</Button>
+            </div>
+          ) : leads.length === 0 ? (
             <div className="flex flex-col items-center justify-center py-16 text-muted-foreground gap-2">
               <Users className="h-8 w-8 opacity-30" />
               <p className="text-sm">No leads found</p>
@@ -723,51 +763,50 @@ export default function LeadsPage() {
               </Button>
             </div>
           ) : (
-            <Table>
+            <Table className="table-fixed [&_td]:px-2 [&_td]:py-1.5 [&_th]:px-2">
               <TableHeader>
                 <TableRow className="hover:bg-transparent">
                   <TableHead>Lead</TableHead>
-                  <TableHead>Contact</TableHead>
-                  <TableHead>Occasion</TableHead>
-                  <TableHead>Date</TableHead>
-                  <TableHead>Source</TableHead>
-                  <TableHead>Budget</TableHead>
-                  <TableHead>Status</TableHead>
-                  <TableHead className="w-[100px]">Actions</TableHead>
+                  <TableHead className="hidden w-32 sm:table-cell">Contact</TableHead>
+                  <TableHead className="hidden md:table-cell">Occasion</TableHead>
+                  <TableHead className="hidden w-20 md:table-cell">Date</TableHead>
+                  <TableHead className="hidden lg:table-cell">Source</TableHead>
+                  <TableHead className="w-24">Status</TableHead>
+                  <TableHead className="w-14 sm:w-32">Actions</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {filteredLeads.map((lead) => (
+                {leads.map((lead) => (
                   <TableRow key={lead.id}>
                     <TableCell>
                       <div>
-                        <p className="font-medium">{lead.name}</p>
-                        <p className="text-xs text-muted-foreground">
+                        <button type="button" className="block max-w-full truncate text-left font-medium hover:underline" onClick={() => setViewingLead(lead)}>{lead.name}</button>
+                        <p className="hidden text-xs text-muted-foreground sm:block">
                           {new Date(lead.created_at).toLocaleDateString("en-IN", { day: "numeric", month: "short" })}
                         </p>
+                        <a href={`tel:${lead.phone}`} className="block truncate text-xs text-muted-foreground sm:hidden">{lead.phone}</a>
                       </div>
                     </TableCell>
-                    <TableCell>
+                    <TableCell className="hidden sm:table-cell">
                       <a href={`tel:${lead.phone}`} className="text-sm flex items-center gap-1 hover:text-primary">
                         <Phone className="h-3 w-3" /> {lead.phone}
                       </a>
                     </TableCell>
-                    <TableCell>
-                      <span className="text-sm capitalize">
+                    <TableCell className="hidden whitespace-normal md:table-cell">
+                      <span className="break-words text-sm capitalize">
                         {occasionEmoji[lead.occasion_type] || "✨"} {lead.occasion_type.replace("_", " ")}
                       </span>
                     </TableCell>
-                    <TableCell className="text-sm">
+                    <TableCell className="hidden text-sm md:table-cell">
                       {lead.preferred_date
                         ? new Date(lead.preferred_date).toLocaleDateString("en-IN", { day: "numeric", month: "short" })
                         : "—"}
                     </TableCell>
-                    <TableCell>
-                      <Badge variant="outline" className={`text-xs capitalize border ${sourceColors[lead.lead_source] || ""}`}>
+                    <TableCell className="hidden lg:table-cell">
+                      <Badge variant="outline" className={`inline-block max-w-full truncate text-xs capitalize border ${sourceColors[lead.lead_source] || ""}`}>
                         {lead.lead_source}
                       </Badge>
                     </TableCell>
-                    <TableCell className="text-sm text-muted-foreground">{lead.budget_range || "—"}</TableCell>
                     <TableCell>
                       <Badge variant="outline" className={`text-xs border ${statusConfig[lead.status]?.color || ""}`}>
                         <span className={`w-1.5 h-1.5 rounded-full ${statusConfig[lead.status]?.dot || ""} mr-1.5 inline-block`} />
@@ -780,7 +819,7 @@ export default function LeadsPage() {
                           <Button
                             variant="outline"
                             size="sm"
-                            className="h-7 text-xs text-emerald-600 hover:text-emerald-700 hover:bg-emerald-50 border-emerald-200"
+                            className="hidden h-7 text-xs sm:inline-flex text-emerald-600 hover:text-emerald-700 hover:bg-emerald-50 border-emerald-200"
                             onClick={() => setConvertingLead(lead)}
                           >
                             <Zap className="h-3 w-3 mr-1" /> Convert
@@ -788,7 +827,7 @@ export default function LeadsPage() {
                         )}
                         <DropdownMenu>
                           <DropdownMenuTrigger asChild>
-                            <Button variant="ghost" size="icon" className="h-7 w-7">
+                            <Button variant="ghost" size="icon" className="h-7 w-7" aria-label="Lead actions">
                               <MoreHorizontal className="h-4 w-4" />
                             </Button>
                           </DropdownMenuTrigger>
@@ -796,6 +835,11 @@ export default function LeadsPage() {
                             <DropdownMenuItem onClick={() => setViewingLead(lead)}>
                               View Details
                             </DropdownMenuItem>
+                            {lead.status !== "converted" && lead.status !== "lost" && (
+                              <DropdownMenuItem className="sm:hidden" onClick={() => setConvertingLead(lead)}>
+                                Convert to booking
+                              </DropdownMenuItem>
+                            )}
                             <DropdownMenuSeparator />
                             {PIPELINE_STAGES.filter((s) => s !== lead.status && s !== "converted").map((s) => (
                               <DropdownMenuItem key={s} onClick={() => handleStatusChange(lead.id, s)}>
