@@ -5,7 +5,7 @@ import { CRMSidebar } from "@/components/crm-sidebar"
 import { DashboardHeader } from "@/components/dashboard-header"
 import { BrandProvider } from "@/hooks/use-brand"
 import { MobileBottomNav } from "@/components/mobile-bottom-nav"
-import { Toaster } from "sonner"
+import { Toaster } from "@/components/ui/sonner"
 import { RoleGate } from "@/components/role-gate"
 
 export default async function ProtectedLayout({
