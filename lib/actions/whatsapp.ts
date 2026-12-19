@@ -227,10 +227,10 @@ export async function sendBookingReminder(booking: {
   outlet: string
   booking_date: string
   time_slot: string
-}) {
+}, timing: "day-before" | "two-hours-before") {
   const outlet = OUTLET_INFO[booking.outlet] || { name: booking.outlet, address: "" }
   const date = new Date(booking.booking_date).toLocaleDateString("en-IN", { day: "numeric", month: "long" })
-  const text = `Hi ${booking.customer_name}! Just a reminder that your celebration at *${outlet.name}* is coming up on ${date} at ${booking.time_slot}. See you soon! 💕`
+  const text = `Hi ${booking.customer_name}! A reminder that your celebration at *${outlet.name}* is ${timing === "day-before" ? "tomorrow" : "in two hours"}, on ${date} at ${booking.time_slot}. See you soon! 💕`
   if (booking.outlet === "Surat" && existsSync(hivySender)) {
     return sendFromHostinger(booking.customer_phone, text)
   }
@@ -242,7 +242,13 @@ export async function sendReviewRequest(booking: {
   customer_phone: string
   outlet: string
 }) {
-  const text = `Hi ${booking.customer_name}! Thank you for celebrating with us at ${OUTLET_INFO[booking.outlet]?.name || booking.outlet} 💕 We'd love to hear about your experience - could you spare a minute to leave us a review? It really helps us out!`
+  const link = booking.outlet === "Surat"
+    ? "https://www.google.com/maps?cid=12802205936360113080"
+    : "https://g.page/r/CVQhSBwuUUhBEBM/review"
+  const text = `Hi ${booking.customer_name}! Thank you for celebrating with us at ${OUTLET_INFO[booking.outlet]?.name || booking.outlet}. If you’d like to share your experience, please leave us a Google review: ${link}`
+  if (booking.outlet === "Surat" && existsSync(hivySender)) {
+    return sendFromHostinger(booking.customer_phone, text)
+  }
   return sendWhatsAppText(booking.customer_phone, text)
 }
 

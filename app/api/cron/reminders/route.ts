@@ -1,45 +1,61 @@
+import { mkdir, open, unlink } from "node:fs/promises"
+import { homedir } from "node:os"
+import { join } from "node:path"
 import { NextRequest, NextResponse } from "next/server"
 import { createAdminClient } from "@/lib/supabase/admin"
-import { sendBookingReminder } from "@/lib/actions/whatsapp"
+import { sendBookingReminder, sendReviewRequest } from "@/lib/actions/whatsapp"
+import { bookingMessageTimes } from "@/lib/booking-message-schedule"
 
-// Runs once a day (see vercel.json) and messages everyone whose confirmed
-// booking is exactly 2 days out. Uses the admin client since Vercel Cron
-// has no user session - protected by CRON_SECRET instead, matching
-// Vercel's documented pattern for authenticating its own cron invocations.
 export async function GET(req: NextRequest) {
-  const auth = req.headers.get("authorization")
-  if (!process.env.CRON_SECRET || auth !== `Bearer ${process.env.CRON_SECRET}`) {
+  if (!process.env.CRON_SECRET || req.headers.get("authorization") !== `Bearer ${process.env.CRON_SECRET}`) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
   }
 
-  const targetDate = new Date()
-  targetDate.setDate(targetDate.getDate() + 2)
-  const targetDateStr = targetDate.toISOString().split("T")[0]
+  const now = Date.now()
+  const hour = 3600000
+  const day = new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Kolkata" })
+  // Bounds include next-day reminders and overnight reservations.
+  let query = createAdminClient().from("bookings")
+    .select("id, customer_name, customer_phone, outlet, booking_date, time_slot, status, created_at")
+    .in("status", ["confirmed", "completed"]).eq("payment_status", "paid")
+    .gte("booking_date", day.format(now - 48 * hour)).lte("booking_date", day.format(now + 25 * hour))
+  const outlet = req.nextUrl.searchParams.get("outlet")
+  if (outlet === "Surat" || outlet === "Vadodara") query = query.eq("outlet", outlet)
+  const { data, error } = await query
+  if (error) return NextResponse.json({ error: "Could not load bookings" }, { status: 500 })
 
-  const supabase = createAdminClient()
-  let query = supabase
-    .from("bookings")
-    .select("customer_name, customer_phone, outlet, booking_date, time_slot")
-    .eq("booking_date", targetDateStr)
-    .eq("status", "confirmed")
-    .eq("payment_status", "paid")
-
-  if (req.nextUrl.searchParams.get("outlet") === "Surat") query = query.eq("outlet", "Surat")
-  const { data: bookings, error } = await query
-
-  if (error) {
-    return NextResponse.json({ error: error.message }, { status: 500 })
-  }
-
+  const due = (data ?? []).flatMap((booking) =>
+    bookingMessageTimes(booking.booking_date, booking.time_slot)
+      .filter(({ kind, due }) => due <= now && now - due < 30 * 60000 &&
+        due >= Date.parse(booking.created_at) && (kind === "review" || booking.status === "confirmed"))
+      .map(({ kind }) => ({ booking, kind })),
+  )
   if (req.nextUrl.searchParams.get("dryRun") === "1") {
-    return NextResponse.json({ ok: true, targetDate: targetDateStr, total: bookings?.length || 0 })
+    return NextResponse.json({ ok: true, total: due.length })
   }
 
+  const directory = join(homedir(), ".cafe-whatsapp-reminders")
+  await mkdir(directory, { recursive: true, mode: 0o700 })
   let sent = 0
-  for (const booking of bookings || []) {
-    const ok = await sendBookingReminder(booking)
-    if (ok) sent++
+  let failed = 0
+  for (const { booking, kind } of due) {
+    const marker = join(directory, `${booking.id}-${kind}`)
+    const claim = await open(marker, "wx", 0o600).catch((error: NodeJS.ErrnoException) => {
+      if (error.code !== "EEXIST") throw error
+      return null
+    })
+    if (!claim) continue
+    await claim.close()
+    try {
+      if (kind === "review" ? await sendReviewRequest(booking) : await sendBookingReminder(booking, kind)) {
+        sent++
+        continue
+      }
+    } catch {
+      console.error("Scheduled WhatsApp delivery failed", kind)
+    }
+    await unlink(marker)
+    failed++
   }
-
-  return NextResponse.json({ ok: true, targetDate: targetDateStr, total: bookings?.length || 0, sent })
+  return NextResponse.json({ ok: true, total: due.length, sent, failed })
 }

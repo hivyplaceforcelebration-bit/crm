@@ -8,7 +8,7 @@ import { triggerGoogleCalendarSync } from "@/lib/trigger-google-calendar"
 
 import { createClient } from "@/lib/supabase/server"
 import { revalidatePath } from "next/cache"
-import { sendBookingConfirmation, sendReviewRequest, sendTeamBookingAlert } from "@/lib/actions/whatsapp"
+import { sendBookingConfirmation, sendTeamBookingAlert } from "@/lib/actions/whatsapp"
 
 export type Booking = {
   id: string
@@ -94,22 +94,12 @@ export async function getTodayBookings(outlet?: string) {
 
 export async function updateBookingStatus(id: string, status: string) {
   const supabase = await createClient()
-  const { data, error } = await supabase
+  const { error } = await supabase
     .from("bookings")
     .update({ status })
     .eq("id", id)
-    .select("customer_name, customer_phone, outlet")
-    .single()
 
   if (error) throw error
-
-  if (status === "completed" && data) {
-    sendReviewRequest({
-      customer_name: data.customer_name,
-      customer_phone: data.customer_phone,
-      outlet: data.outlet,
-    }).catch((err) => console.error("sendReviewRequest failed", err))
-  }
 
   revalidatePath("/protected/bookings")
   revalidatePath("/protected/dashboard")

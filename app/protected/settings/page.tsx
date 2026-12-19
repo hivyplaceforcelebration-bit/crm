@@ -762,7 +762,7 @@ function SettingsPageInner() {
               <CardHeader className="pb-3">
                 <CardTitle className="text-base">WhatsApp Automation</CardTitle>
                 <CardDescription>
-                  Sends booking confirmations, 2-day-before reminders and review requests automatically.
+                  Sends booking confirmations, reminders 24 hours and 2 hours before the booking, and review requests 2 hours after it ends.
                 </CardDescription>
               </CardHeader>
               <CardContent>
