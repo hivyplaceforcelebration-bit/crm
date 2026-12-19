@@ -7,10 +7,35 @@
 // point with it. Every call is best-effort: booking creation, status
 // changes etc. must never fail just because a WhatsApp send failed.
 
+import { spawn } from "node:child_process"
+import { existsSync } from "node:fs"
+import { homedir } from "node:os"
+import { join } from "node:path"
 import { createClient } from "@/lib/supabase/server"
 
 const HUB_URL = process.env.WHATSAPP_HUB_URL
 const HUB_API_KEY = process.env.WHATSAPP_HUB_API_KEY
+
+const hivySender = join(homedir(), ".cafe-wa-test/hivy/send.mjs")
+
+function sendFromHostinger(toPhone: string, text: string): Promise<boolean> {
+  const digits = toPhone.replace(/\D/g, "")
+  const phone = digits.length === 10 ? "91" + digits : digits
+  if (!/^[1-9]\d{9,14}$/.test(phone)) return Promise.resolve(false)
+  return new Promise((resolve) => {
+    const worker = spawn("/usr/bin/flock", [
+      "-w", "10", hivySender + ".lock", "/opt/alt/alt-nodejs22/root/bin/node", hivySender,
+    ], { stdio: ["pipe", "ignore", "ignore"], timeout: 35000 })
+    worker.once("error", () => resolve(false))
+    worker.stdin.on("error", () => resolve(false))
+    worker.once("close", (code) => {
+      if (code !== 0) console.error("Hostinger HIVY WhatsApp send failed", code)
+      resolve(code === 0)
+    })
+    worker.stdin.end(JSON.stringify({ phone, text }))
+  })
+}
+
 
 // The customer/team confirmation messages are stored as real, editable rows
 // in message_templates (see migration 012) instead of hardcoded text, so
@@ -115,6 +140,9 @@ export async function sendBookingConfirmation(booking: {
 }) {
   const template = await getTemplateBody("Booking Confirmation - Customer", CUSTOMER_CONFIRMATION_FALLBACK)
   const text = fillTemplate(template, bookingVars(booking))
+  if (booking.outlet === "Surat" && existsSync(hivySender)) {
+    return sendFromHostinger(booking.customer_phone, text)
+  }
   return sendWhatsAppText(booking.customer_phone, text)
 }
 
@@ -198,6 +226,9 @@ export async function sendBookingReminder(booking: {
   const outlet = OUTLET_INFO[booking.outlet] || { name: booking.outlet, address: "" }
   const date = new Date(booking.booking_date).toLocaleDateString("en-IN", { day: "numeric", month: "long" })
   const text = `Hi ${booking.customer_name}! Just a reminder that your celebration at *${outlet.name}* is coming up on ${date} at ${booking.time_slot}. See you soon! 💕`
+  if (booking.outlet === "Surat" && existsSync(hivySender)) {
+    return sendFromHostinger(booking.customer_phone, text)
+  }
   return sendWhatsAppText(booking.customer_phone, text)
 }
 

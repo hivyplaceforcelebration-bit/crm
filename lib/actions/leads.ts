@@ -186,7 +186,7 @@ export async function convertLeadToBooking(
     occasion: OCCASION_LABELS[booking.experience_type] || booking.experience_type,
     total_amount: booking.total_amount,
   }
-  sendBookingConfirmation(waPayload).catch((err) => console.error("sendBookingConfirmation failed", err))
+  await sendBookingConfirmation(waPayload).catch((err) => console.error("sendBookingConfirmation failed", err))
   sendTeamBookingAlert(waPayload).catch((err) => console.error("sendTeamBookingAlert failed", err))
 
   // Converting = paid in full, so an invoice exists immediately - generate
