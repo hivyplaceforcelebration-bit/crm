@@ -53,15 +53,15 @@ export async function POST(request: Request) {
     package_id: pkg.id,
     package_name: pkg.name,
     num_people: pkg.max_people || 2,
-    status: "pending",
+    status: "confirmed",
     payment_status: "pending",
     base_amount: pkg.base_price,
     total_amount: pkg.base_price,
     special_request: `Partner: ${form.partner}\nCustomer city: ${form.city}\nFood preference: ${form.food}`,
   }).select("booking_number").single()
   if (error) {
-    console.error("Could not save pending booking", error.code)
-    return NextResponse.json({ error: "Could not save the pending booking." }, { status: 500 })
+    console.error("Could not save confirmed booking", error.code)
+    return NextResponse.json({ error: "Could not save the booking." }, { status: 500 })
   }
   revalidatePath("/protected/bookings")
   revalidatePath("/protected/dashboard")

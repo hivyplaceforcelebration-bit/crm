@@ -44,7 +44,7 @@ export function CalendarNewBooking({ outlet, onSaved }: { outlet: string; onSave
       })
       const result = await response.json()
       if (!response.ok) throw new Error(result.error || "Could not save the booking.")
-      toast.success(`${result.booking_number} saved. Payment pending.`)
+      toast.success(`${result.booking_number} confirmed. Payment pending.`)
       setOpen(false)
       setPackageId("")
       onSaved()
@@ -66,7 +66,7 @@ export function CalendarNewBooking({ outlet, onSaved }: { outlet: string; onSave
       <DialogContent className="max-h-[88dvh] overflow-y-auto sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>New Booking</DialogTitle>
-          <DialogDescription>{outlet === "Surat" ? "HIVY · Surat" : "Friends Factory Cafe · Vadodara"}. Save the reservation, then record full payment in Bookings.</DialogDescription>
+          <DialogDescription>{outlet === "Surat" ? "HIVY · Surat" : "Friends Factory Cafe · Vadodara"}. Saving confirms the reservation. Record payment in Bookings to sync and notify.</DialogDescription>
         </DialogHeader>
         <form onSubmit={save} className="grid gap-3 text-sm sm:grid-cols-2">
           <label className="grid gap-1.5">Customer name<Input name="name" minLength={2} maxLength={100} required /></label>
@@ -101,7 +101,7 @@ export function CalendarNewBooking({ outlet, onSaved }: { outlet: string; onSave
           {error && <p role="alert" className="text-destructive sm:col-span-2">{error}</p>}
           <div className="flex justify-end gap-2 border-t pt-3 sm:col-span-2">
             <Button type="button" variant="outline" onClick={() => setOpen(false)} disabled={saving}>Cancel</Button>
-            <Button type="submit" disabled={saving}>{saving ? "Saving…" : "Save booking"}</Button>
+            <Button type="submit" disabled={saving}>{saving ? "Saving…" : "Confirm booking"}</Button>
           </div>
         </form>
       </DialogContent>
