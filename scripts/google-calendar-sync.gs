@@ -4,7 +4,7 @@ const bookingTag = 'cafe-crm-booking'
 
 function syncCrmBookings() {
   const lock = LockService.getScriptLock()
-  if (!lock.tryLock(1000)) return
+  if (!lock.tryLock(1000)) return false
   try {
     const secret = PropertiesService.getScriptProperties().getProperty('CALENDAR_SYNC_SECRET')
     if (!secret) throw new Error('Calendar sync secret is missing')
@@ -57,6 +57,7 @@ function syncCrmBookings() {
     for (const event of existing.values()) event.deleteEvent()
     console.log('Synced ' + bookings.length + ' upcoming bookings')
     publishGoogleEvents(calendar, dayStart, secret)
+    return true
   } finally {
     lock.releaseLock()
   }
@@ -74,6 +75,9 @@ function installCalendarSync() {
   syncCrmBookings()
   if (!ScriptApp.getProjectTriggers().some(trigger => trigger.getHandlerFunction() === 'syncCrmBookings')) {
     ScriptApp.newTrigger('syncCrmBookings').timeBased().everyMinutes(15).create()
+  }
+  if (!ScriptApp.getProjectTriggers().some(trigger => trigger.getHandlerFunction() === 'syncGoogleChanges')) {
+    ScriptApp.newTrigger('syncGoogleChanges').forUserCalendar(calendarId).onEventUpdated().create()
   }
 }
 
@@ -103,4 +107,24 @@ function publishGoogleEvents(calendar, dayStart, secret) {
   })
   if (response.getResponseCode() !== 200) throw new Error('CRM did not accept Google calendar events')
   console.log('Published ' + events.length + ' Google calendar events')
+}
+
+function syncGoogleChanges() {
+  const calendar = CalendarApp.getCalendarById(calendarId)
+  const secret = PropertiesService.getScriptProperties().getProperty('CALENDAR_SYNC_SECRET')
+  const today = Utilities.formatDate(new Date(), timeZone, 'yyyy-MM-dd')
+  publishGoogleEvents(calendar, new Date(today + 'T00:00:00+05:30'), secret)
+}
+
+function doPost(request) {
+  const reply = ok => ContentService.createTextOutput(JSON.stringify({ ok })).setMimeType(ContentService.MimeType.JSON)
+  let provided
+  try {
+    provided = JSON.parse(request.postData.contents).secret
+  } catch {
+    return reply(false)
+  }
+  const secret = PropertiesService.getScriptProperties().getProperty('CALENDAR_SYNC_SECRET')
+  if (!secret || provided !== secret) return reply(false)
+  return reply(syncCrmBookings())
 }

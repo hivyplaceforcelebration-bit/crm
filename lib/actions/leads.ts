@@ -1,6 +1,7 @@
 "use server"
 
 import { after } from "next/server"
+import { triggerGoogleCalendarSync } from "@/lib/trigger-google-calendar"
 
 import { createClient } from "@/lib/supabase/server"
 import { revalidatePath } from "next/cache"
@@ -200,6 +201,7 @@ export async function convertLeadToBooking(
   }
   after(async () => {
     const results = await Promise.allSettled([
+      triggerGoogleCalendarSync(),
       sendBookingConfirmation(waPayload),
       sendTeamBookingAlert(waPayload),
       (async () => {
