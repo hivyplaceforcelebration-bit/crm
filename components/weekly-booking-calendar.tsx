@@ -59,7 +59,13 @@ function getWeekDates(anchor: Date) {
   })
 }
 
-export default function BookingCalendar({ embedded = false }: { embedded?: boolean }) {
+export default function BookingCalendar({
+  embedded = false,
+  onRefresh,
+}: {
+  embedded?: boolean
+  onRefresh?: () => Promise<void>
+}) {
   const { activeCity, isReady } = useBrand()
   const [anchor, setAnchor]     = useState(() => new Date())
   const outlet = activeCity
@@ -88,6 +94,10 @@ export default function BookingCalendar({ embedded = false }: { embedded?: boole
   }, [anchor, outlet]) // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => { if (isReady) load() }, [load, isReady])
+
+  const refresh = async () => {
+    await Promise.all([load(), onRefresh?.()])
+  }
 
   const bookingsForPeriod = (date: string, period: BookingPeriod) =>
     bookings.filter((booking) => booking.booking_date === date && getBookingPeriod(booking.time_slot) === period)
@@ -122,10 +132,10 @@ export default function BookingCalendar({ embedded = false }: { embedded?: boole
           <p className="text-muted-foreground text-sm">Live slot occupancy for this week</p>
         </div>
         <div className="flex items-center gap-2">
-          <Button variant="outline" size="icon" onClick={load} disabled={loading}>
+          <Button variant="outline" size="icon" aria-label="Refresh booking calendar" onClick={refresh} disabled={loading}>
             <RefreshCw className={cn("h-4 w-4", loading && "animate-spin")} />
           </Button>
-          <CalendarNewBooking key={outlet} outlet={outlet} onSaved={load} />
+          <CalendarNewBooking key={outlet} outlet={outlet} onSaved={refresh} />
         </div>
       </div>
 
