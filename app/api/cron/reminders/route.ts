@@ -1,4 +1,4 @@
-import { mkdir, open, unlink } from "node:fs/promises"
+import { mkdir, open, stat, unlink } from "node:fs/promises"
 import { homedir } from "node:os"
 import { join } from "node:path"
 import { NextRequest, NextResponse } from "next/server"
@@ -13,6 +13,7 @@ export async function GET(req: NextRequest) {
 
   const now = Date.now()
   const hour = 3600000
+  const deliveryWindow = 30 * 60_000
   const day = new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Kolkata" })
   // Bounds include next-day reminders and overnight reservations.
   let query = createAdminClient().from("bookings")
@@ -24,22 +25,30 @@ export async function GET(req: NextRequest) {
   const { data, error } = await query
   if (error) return NextResponse.json({ error: "Could not load bookings" }, { status: 500 })
 
-  const due = (data ?? []).flatMap((booking) =>
+  const pending = (data ?? []).flatMap((booking) =>
     bookingMessageTimes(booking.booking_date, booking.time_slot)
-      .filter(({ kind, due }) => due <= now && now - due < 30 * 60000 &&
+      .filter(({ kind, due }) => due <= now && now - due < deliveryWindow &&
         due >= Date.parse(booking.created_at) && (kind === "review" || booking.status === "confirmed"))
-      .map(({ kind }) => ({ booking, kind })),
+      .map(({ kind, due }) => ({ booking, kind, due })),
   )
   if (req.nextUrl.searchParams.get("dryRun") === "1") {
-    return NextResponse.json({ ok: true, total: due.length })
+    return NextResponse.json({ ok: true, total: pending.length })
   }
 
   const directory = join(homedir(), ".cafe-whatsapp-reminders")
   await mkdir(directory, { recursive: true, mode: 0o700 })
   let sent = 0
   let failed = 0
-  for (const { booking, kind } of due) {
-    const marker = join(directory, `${booking.id}-${kind}`)
+  for (const { booking, kind, due } of pending) {
+    const legacyMarker = join(directory, `${booking.id}-${kind}`)
+    const previous = await stat(legacyMarker).catch((error: NodeJS.ErrnoException) => {
+      if (error.code !== "ENOENT") throw error
+      return null
+    })
+    // Existing markers represent messages sent during the old delivery window.
+    if (previous && previous.mtimeMs >= due && previous.mtimeMs < due + deliveryWindow) continue
+
+    const marker = `${legacyMarker}-${due}`
     const claim = await open(marker, "wx", 0o600).catch((error: NodeJS.ErrnoException) => {
       if (error.code !== "EEXIST") throw error
       return null
@@ -57,5 +66,5 @@ export async function GET(req: NextRequest) {
     await unlink(marker)
     failed++
   }
-  return NextResponse.json({ ok: true, total: due.length, sent, failed })
+  return NextResponse.json({ ok: true, total: pending.length, sent, failed })
 }

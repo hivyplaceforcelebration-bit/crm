@@ -37,6 +37,15 @@ export async function getInvoice(id: string) {
   return data as Invoice
 }
 
+export async function getBookingInvoiceId(bookingId: string) {
+  const supabase = await createClient()
+  const { data, error } = await supabase.from("invoices")
+    .select("id").eq("booking_id", bookingId)
+    .order("created_at", { ascending: true }).limit(1).maybeSingle()
+  if (error) throw error
+  return data?.id ?? null
+}
+
 export async function createInvoiceFromBooking(bookingId: string) {
   const supabase = await createClient()
 

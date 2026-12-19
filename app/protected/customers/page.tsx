@@ -49,7 +49,7 @@ const tagColors: Record<string, string> = {
 }
 
 const defaultForm = {
-  name: "", phone: "", email: "", city: "Surat",
+  name: "", phone: "", city: "Surat",
   source: "instagram", notes: "", consent_whatsapp: true,
 }
 
@@ -126,7 +126,6 @@ function CustomersPageInner() {
       await createCustomer({
         name: form.name,
         phone: form.phone,
-        email: form.email || undefined,
         city: form.city,
         source: form.source,
         notes: form.notes || undefined,
@@ -257,10 +256,6 @@ function CustomersPageInner() {
                 <div className="grid gap-2">
                   <Label>Phone Number *</Label>
                   <Input value={form.phone} onChange={(e) => setForm((f) => ({ ...f, phone: e.target.value }))} placeholder="+91 98765 43210" />
-                </div>
-                <div className="grid gap-2">
-                  <Label>Email</Label>
-                  <Input type="email" value={form.email} onChange={(e) => setForm((f) => ({ ...f, email: e.target.value }))} placeholder="email@example.com" />
                 </div>
                 <div className="grid gap-2">
                   <Label>City</Label>

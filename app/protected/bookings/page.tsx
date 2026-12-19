@@ -48,11 +48,12 @@ import {
   getBookings,
   getBookingStats,
   updateBookingStatus,
-  updatePaymentStatus,
+  postponeBooking,
   deleteBooking,
   type Booking,
 } from "@/lib/actions/bookings"
-import { createInvoiceFromBooking } from "@/lib/actions/invoices"
+import { getBookingInvoiceId } from "@/lib/actions/invoices"
+import { getWebsiteBookingSlots } from "@/lib/booking-periods"
 import { formatTimeRange } from "@/lib/utils"
 import { useBrand } from "@/hooks/use-brand"
 import { toast } from "sonner"
@@ -64,12 +65,6 @@ const bookingStatusConfig: Record<string, { label: string; color: string; icon: 
   completed: { label: "Completed", color: "bg-blue-100 text-blue-800",    icon: CheckCircle2 },
   cancelled: { label: "Cancelled", color: "bg-gray-100 text-gray-800",    icon: XCircle },
   no_show:   { label: "No Show",   color: "bg-red-100 text-red-800",      icon: XCircle },
-}
-
-const paymentStatusConfig: Record<string, { label: string; color: string }> = {
-  pending: { label: "Unpaid",  color: "bg-red-100 text-red-800" },
-  partial: { label: "Partial", color: "bg-orange-100 text-orange-800" },
-  paid:    { label: "Paid",    color: "bg-green-100 text-green-800" },
 }
 
 const occasionEmoji: Record<string, string> = {
@@ -90,12 +85,12 @@ function BookingsPageInner() {
   const [searchQuery, setSearchQuery] = useState("")
   const [statusFilter, setStatusFilter] = useState("all")
   const [outletFilter, setOutletFilter] = useState<string>(activeCity)
-  // Payment recording
   const [viewingBooking, setViewingBooking] = useState<Booking | null>(null)
-  const [paymentBooking, setPaymentBooking] = useState<Booking | null>(null)
-  const [paymentAmount, setPaymentAmount] = useState("")
-  const [paymentMode, setPaymentMode] = useState("upi")
-  const [paymentSaving, setPaymentSaving] = useState(false)
+  const [postponingBooking, setPostponingBooking] = useState<Booking | null>(null)
+  const [newDate, setNewDate] = useState("")
+  const [newSlot, setNewSlot] = useState("")
+  const [postponeError, setPostponeError] = useState("")
+  const [postponeSaving, setPostponeSaving] = useState(false)
 
   // Sync with global activeCity
   useEffect(() => {
@@ -156,46 +151,42 @@ function BookingsPageInner() {
     }
   }
 
-  const openPaymentDialog = (booking: Booking) => {
-    setPaymentBooking(booking)
-    setPaymentAmount(String(booking.total_amount - (booking.amount_paid || 0)))
-    setPaymentMode("upi")
+  const openPostponeDialog = (booking: Booking) => {
+    setNewDate(booking.booking_date)
+    setNewSlot("")
+    setPostponeError("")
+    setPostponingBooking(booking)
   }
 
-  const handleRecordPayment = async () => {
-    if (!paymentBooking) return
-    const amt = parseFloat(paymentAmount)
-    if (isNaN(amt) || amt <= 0) {
-      toast.error("Enter a valid amount")
-      return
-    }
-    setPaymentSaving(true)
+  const handlePostpone = async () => {
+    if (!postponingBooking || !newDate || !newSlot || postponeSaving) return
+    setPostponeError("")
+    setPostponeSaving(true)
     try {
-      const totalPaid = (paymentBooking.amount_paid || 0) + amt
-      const newPaymentStatus =
-        totalPaid >= paymentBooking.total_amount ? "paid" : "partial"
-      await updatePaymentStatus(paymentBooking.id, newPaymentStatus, totalPaid)
-      toast.success(`₹${amt.toLocaleString()} recorded via ${paymentMode.toUpperCase()}`)
-      setPaymentBooking(null)
-      load()
+      const result = await postponeBooking(postponingBooking.id, newDate, newSlot)
+      if (result.error) {
+        setPostponeError(result.error)
+        return
+      }
+      setPostponingBooking(null)
+      toast.success("Booking postponed")
+      await load()
     } catch {
-      toast.error("Failed to record payment")
+      setPostponeError("Could not postpone this booking. Try again.")
     } finally {
-      setPaymentSaving(false)
+      setPostponeSaving(false)
     }
   }
 
-  const handleGenerateInvoice = async (bookingId: string) => {
+  const handleViewInvoice = async (bookingId: string) => {
     try {
-      const invoiceId = await createInvoiceFromBooking(bookingId)
-      toast.success("Invoice ready")
-      router.push(`/protected/invoices/${invoiceId}`)
-    } catch (e: unknown) {
-      toast.error(e instanceof Error ? e.message : "Failed to generate invoice")
+      const invoiceId = await getBookingInvoiceId(bookingId)
+      if (invoiceId) router.push(`/protected/invoices/${invoiceId}`)
+      else toast.info("This booking has no invoice available yet.")
+    } catch {
+      toast.error("Could not open the invoice.")
     }
   }
-
-  const pendingPaymentCount = bookings.filter((b) => b.payment_status !== "paid").length
 
   return (
     <div className="space-y-6">
@@ -213,7 +204,7 @@ function BookingsPageInner() {
       </div>
 
       {/* Stats Cards */}
-      <div className="grid gap-4 md:grid-cols-4">
+      <div className="grid gap-4 md:grid-cols-3">
         <Card>
           <CardHeader className="pb-2">
             <CardTitle className="text-sm font-medium text-muted-foreground">Today&apos;s Bookings</CardTitle>
@@ -230,15 +221,6 @@ function BookingsPageInner() {
           <CardContent>
             <div className="text-2xl font-bold text-green-600">{stats.confirmedToday}</div>
             <p className="text-xs text-muted-foreground">Ready to serve</p>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardHeader className="pb-2">
-            <CardTitle className="text-sm font-medium text-muted-foreground">Pending Payment</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold text-yellow-600">{pendingPaymentCount}</div>
-            <p className="text-xs text-muted-foreground">Awaiting confirmation</p>
           </CardContent>
         </Card>
         <Card>
@@ -324,7 +306,6 @@ function BookingsPageInner() {
                       <TableHead>Date & Time</TableHead>
                       <TableHead>Package</TableHead>
                       <TableHead>Amount</TableHead>
-                      <TableHead>Payment</TableHead>
                       <TableHead>Status</TableHead>
                       <TableHead className="w-[50px]"></TableHead>
                     </TableRow>
@@ -376,16 +357,6 @@ function BookingsPageInner() {
                             <IndianRupee className="h-3 w-3" />
                             {(booking.total_amount || 0).toLocaleString()}
                           </p>
-                          {booking.amount_paid > 0 && booking.amount_paid < booking.total_amount && (
-                            <p className="text-xs text-muted-foreground">
-                              Paid: ₹{booking.amount_paid.toLocaleString()}
-                            </p>
-                          )}
-                        </TableCell>
-                        <TableCell>
-                          <Badge className={paymentStatusConfig[booking.payment_status]?.color || ""}>
-                            {paymentStatusConfig[booking.payment_status]?.label || booking.payment_status}
-                          </Badge>
                         </TableCell>
                         <TableCell>
                           <Badge className={bookingStatusConfig[booking.status]?.color || ""}>
@@ -403,32 +374,16 @@ function BookingsPageInner() {
                               <DropdownMenuItem onClick={() => setViewingBooking(booking)}>
                                 View Details
                               </DropdownMenuItem>
-                              <DropdownMenuSeparator />
-                              <DropdownMenuItem
-                                className="text-emerald-600 font-medium"
-                                onClick={() => openPaymentDialog(booking)}
-                              >
-                                <IndianRupee className="mr-2 h-4 w-4" /> Record Payment
+                              <DropdownMenuItem onClick={() => handleViewInvoice(booking.id)}>
+                                <Receipt className="mr-2 h-4 w-4" /> View Invoice
                               </DropdownMenuItem>
-                              <DropdownMenuItem
-                                className="text-primary font-medium"
-                                onClick={() => handleGenerateInvoice(booking.id)}
-                              >
-                                <Receipt className="mr-2 h-4 w-4" /> Generate Invoice
-                              </DropdownMenuItem>
-                              <DropdownMenuSeparator />
-                              <DropdownMenuItem onClick={() => handleStatusChange(booking.id, "confirmed")}>
-                                <CheckCircle2 className="mr-2 h-4 w-4 text-green-600" /> Confirm
-                              </DropdownMenuItem>
+                              {booking.status === "confirmed" && (
+                                <DropdownMenuItem onClick={() => openPostponeDialog(booking)}>
+                                  <CalendarDays className="mr-2 h-4 w-4" /> Postpone
+                                </DropdownMenuItem>
+                              )}
                               <DropdownMenuItem onClick={() => handleStatusChange(booking.id, "completed")}>
                                 <CheckCircle2 className="mr-2 h-4 w-4 text-blue-600" /> Mark Completed
-                              </DropdownMenuItem>
-                              <DropdownMenuSeparator />
-                              <DropdownMenuItem onClick={() => handleStatusChange(booking.id, "cancelled")}>
-                                <XCircle className="mr-2 h-4 w-4 text-red-600" /> Cancel
-                              </DropdownMenuItem>
-                              <DropdownMenuItem onClick={() => handleStatusChange(booking.id, "no_show")}>
-                                <AlertCircle className="mr-2 h-4 w-4 text-orange-600" /> No Show
                               </DropdownMenuItem>
                               <DropdownMenuSeparator />
                               <DropdownMenuItem
@@ -510,14 +465,8 @@ function BookingsPageInner() {
                       {bookingStatusConfig[viewingBooking.status]?.label || viewingBooking.status}
                     </Badge>
                   </div>
-                  <div>
-                    <div className="text-muted-foreground text-xs">Payment</div>
-                    <Badge className={`mt-0.5 ${paymentStatusConfig[viewingBooking.payment_status]?.color || ""}`}>
-                      {paymentStatusConfig[viewingBooking.payment_status]?.label || viewingBooking.payment_status}
-                    </Badge>
-                  </div>
                 </div>
-                <div className="grid grid-cols-3 gap-3">
+                <div className="grid grid-cols-2 gap-3">
                   <div>
                     <div className="text-muted-foreground text-xs">Base</div>
                     <div>₹{viewingBooking.base_amount.toLocaleString("en-IN")}</div>
@@ -525,10 +474,6 @@ function BookingsPageInner() {
                   <div>
                     <div className="text-muted-foreground text-xs">Total</div>
                     <div>₹{viewingBooking.total_amount.toLocaleString("en-IN")}</div>
-                  </div>
-                  <div>
-                    <div className="text-muted-foreground text-xs">Paid</div>
-                    <div>₹{viewingBooking.amount_paid.toLocaleString("en-IN")}</div>
                   </div>
                 </div>
                 {viewingBooking.special_request && (
@@ -556,65 +501,43 @@ function BookingsPageInner() {
         </DialogContent>
       </Dialog>
 
-      {/* Payment Recording Dialog */}
-      <Dialog open={!!paymentBooking} onOpenChange={(o) => !o && setPaymentBooking(null)}>
+      <Dialog open={!!postponingBooking} onOpenChange={(open) => {
+        if (!open && !postponeSaving) setPostponingBooking(null)
+      }}>
         <DialogContent className="max-w-sm">
           <DialogHeader>
-            <DialogTitle className="flex items-center gap-2">
-              <IndianRupee className="h-5 w-5 text-emerald-600" />
-              Record Payment
-            </DialogTitle>
+            <DialogTitle>Postpone Booking</DialogTitle>
             <DialogDescription>
-              {paymentBooking?.booking_number} — {paymentBooking?.customer_name}
+              {postponingBooking?.booking_number} · {postponingBooking?.customer_name}
             </DialogDescription>
           </DialogHeader>
-          {paymentBooking && (
-            <div className="space-y-4 py-2">
-              <div className="rounded-lg bg-muted/50 p-3 text-sm space-y-1">
-                <div className="flex justify-between">
-                  <span className="text-muted-foreground">Total Amount</span>
-                  <span className="font-semibold">₹{(paymentBooking.total_amount || 0).toLocaleString()}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-muted-foreground">Already Paid</span>
-                  <span>₹{(paymentBooking.amount_paid || 0).toLocaleString()}</span>
-                </div>
-                <div className="flex justify-between border-t pt-1 mt-1">
-                  <span className="text-muted-foreground">Balance Due</span>
-                  <span className="font-bold text-emerald-700">
-                    ₹{Math.max(0, (paymentBooking.total_amount || 0) - (paymentBooking.amount_paid || 0)).toLocaleString()}
-                  </span>
-                </div>
-              </div>
-              <div className="grid gap-1.5">
-                <Label>Amount Received (₹)</Label>
-                <Input
-                  type="number"
-                  placeholder="Enter amount"
-                  value={paymentAmount}
-                  onChange={(e) => setPaymentAmount(e.target.value)}
-                />
-              </div>
-              <div className="grid gap-1.5">
-                <Label>Payment Mode</Label>
-                <Select value={paymentMode} onValueChange={setPaymentMode}>
-                  <SelectTrigger><SelectValue /></SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="upi">UPI</SelectItem>
-                    <SelectItem value="cash">Cash</SelectItem>
-                    <SelectItem value="card">Card</SelectItem>
-                    <SelectItem value="bank">Bank Transfer</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
+          <form className="space-y-4" onSubmit={(event) => {
+            event.preventDefault()
+            void handlePostpone()
+          }}>
+            <div className="space-y-1.5">
+              <Label htmlFor="postpone-date">New date</Label>
+              <Input id="postpone-date" type="date" value={newDate} min={postponingBooking?.booking_date}
+                onChange={(event) => setNewDate(event.target.value)} required disabled={postponeSaving} />
             </div>
-          )}
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setPaymentBooking(null)}>Cancel</Button>
-            <Button onClick={handleRecordPayment} disabled={paymentSaving} className="bg-emerald-600 hover:bg-emerald-700">
-              {paymentSaving ? "Saving…" : "Record Payment"}
-            </Button>
-          </DialogFooter>
+            <div className="space-y-1.5">
+              <Label htmlFor="postpone-slot">New time</Label>
+              <Select value={newSlot} onValueChange={setNewSlot} disabled={postponeSaving} required>
+                <SelectTrigger id="postpone-slot" className="w-full"><SelectValue placeholder="Select time" /></SelectTrigger>
+                <SelectContent>
+                  {postponingBooking && getWebsiteBookingSlots(postponingBooking.outlet, postponingBooking.package_name || undefined)
+                    .map(({ label }) => <SelectItem key={label} value={label}>{label}</SelectItem>)}
+                </SelectContent>
+              </Select>
+            </div>
+            {postponeError && <p className="text-sm text-destructive" role="alert">{postponeError}</p>}
+            <DialogFooter>
+              <Button type="button" variant="outline" onClick={() => setPostponingBooking(null)} disabled={postponeSaving}>Close</Button>
+              <Button type="submit" disabled={postponeSaving || !newDate || !newSlot}>
+                {postponeSaving ? "Saving…" : "Save new time"}
+              </Button>
+            </DialogFooter>
+          </form>
         </DialogContent>
       </Dialog>
     </div>

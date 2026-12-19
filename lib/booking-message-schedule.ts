@@ -1,6 +1,6 @@
 const hour = 3600000
 
-export function bookingMessageTimes(date: string, slot: string) {
+export function bookingInterval(date: string, slot: string) {
   const [first, last] = slot.split(/\s*[-–—]\s*|\s+to\s+/i)
   function parse(label?: string) {
     const match = label?.trim().match(/^(\d{1,2})(?::(\d{2})(?::\d{2})?)?\s*(AM|PM)?$/i)
@@ -13,9 +13,16 @@ export function bookingMessageTimes(date: string, slot: string) {
   }
   const start = parse(first)
   const end = parse(last?.replace(/\s*\(.+\)$/, ""))
-  if (!Number.isFinite(start) || !Number.isFinite(end)) return []
+  if (!Number.isFinite(start) || !Number.isFinite(end)) return null
   const finish = end < start ? end + 24 * hour : end
-  if (finish === start) return []
+  if (finish === start) return null
+  return { start, finish }
+}
+
+export function bookingMessageTimes(date: string, slot: string) {
+  const interval = bookingInterval(date, slot)
+  if (!interval) return []
+  const { start, finish } = interval
   return [
     { kind: "day-before", due: start - 24 * hour },
     { kind: "two-hours-before", due: start - 2 * hour },

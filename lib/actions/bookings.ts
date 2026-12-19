@@ -1,6 +1,8 @@
 "use server"
 
 import { after } from "next/server"
+import { bookingInterval } from "@/lib/booking-message-schedule"
+import { getWebsiteBookingSlots } from "@/lib/booking-periods"
 import { bookingMoments } from "@/lib/booking-form-options"
 import { OCCASION_LABELS } from "@/lib/occasion-labels"
 import { triggerGoogleCalendarSync } from "@/lib/trigger-google-calendar"
@@ -103,6 +105,41 @@ export async function updateBookingStatus(id: string, status: string) {
 
   revalidatePath("/protected/bookings")
   revalidatePath("/protected/dashboard")
+}
+
+export async function postponeBooking(id: string, date: string, slot: string) {
+  const db = await createClient()
+  const { data: booking, error } = await db.from("bookings")
+    .select("status, outlet, package_name, booking_date, time_slot")
+    .eq("id", id).eq("status", "confirmed").maybeSingle()
+  if (error || !booking) return { error: "This booking is no longer confirmed." }
+
+  if (!getWebsiteBookingSlots(booking.outlet, booking.package_name ?? undefined).some(({ label }) => label === slot)) {
+    return { error: "Choose a time from this outlet’s schedule." }
+  }
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) ||
+      !Number.isFinite(Date.parse(date)) || new Date(date).toISOString().slice(0, 10) !== date) {
+    return { error: "Choose a valid date." }
+  }
+  const chosen = bookingInterval(date, slot)
+  const current = bookingInterval(booking.booking_date, booking.time_slot)
+  if (!chosen || chosen.start <= Date.now() || date < booking.booking_date ||
+      (current && chosen.start <= current.start) || (!current && date === booking.booking_date)) {
+    return { error: "Choose a future time later than the current booking." }
+  }
+
+  const { data, error: updateError } = await db.from("bookings")
+    .update({ booking_date: date, time_slot: slot })
+    .eq("id", id).eq("status", booking.status)
+    .eq("booking_date", booking.booking_date).eq("time_slot", booking.time_slot)
+    .select("id").maybeSingle()
+  if (updateError || !data) return { error: "Could not postpone this booking. Refresh and try again." }
+
+  after(triggerGoogleCalendarSync)
+  revalidatePath("/protected/bookings")
+  revalidatePath("/protected/dashboard")
+  revalidatePath("/protected/customers")
+  return { success: true }
 }
 
 export async function updatePaymentStatus(id: string, payment_status: string, amount_paid?: number) {
