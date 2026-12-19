@@ -4,32 +4,31 @@
 @custom-variant dark (&:is(.dark *));
 
 :root {
-  /* Cafe-inspired warm color palette */
-  --background: oklch(0.98 0.01 85);
-  --foreground: oklch(0.25 0.02 45);
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.25 0.02 45);
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.25 0.02 45);
-  --primary: oklch(0.45 0.08 45);
-  --primary-foreground: oklch(0.98 0.01 85);
-  --secondary: oklch(0.88 0.03 75);
-  --secondary-foreground: oklch(0.25 0.02 45);
-  --muted: oklch(0.94 0.02 80);
-  --muted-foreground: oklch(0.5 0.02 45);
-  --accent: oklch(0.7 0.12 35);
-  --accent-foreground: oklch(0.98 0.01 85);
-  --destructive: oklch(0.55 0.22 25);
-  --destructive-foreground: oklch(0.98 0.01 85);
-  --border: oklch(0.9 0.02 75);
-  --input: oklch(0.9 0.02 75);
-  --ring: oklch(0.45 0.08 45);
-  --chart-1: oklch(0.6 0.15 40);
-  --chart-2: oklch(0.55 0.12 65);
-  --chart-3: oklch(0.5 0.1 85);
-  --chart-4: oklch(0.65 0.14 50);
-  --chart-5: oklch(0.7 0.16 30);
-  --radius: 0.75rem;
+  --background: #f3f5fa;
+  --foreground: #141b30;
+  --card: #ffffff;
+  --card-foreground: #141b30;
+  --popover: #ffffff;
+  --popover-foreground: #141b30;
+  --primary: #353b9b;
+  --primary-foreground: #ffffff;
+  --secondary: #e9edf7;
+  --secondary-foreground: #263251;
+  --muted: #edf0f7;
+  --muted-foreground: #57647c;
+  --accent: #e8ebff;
+  --accent-foreground: #293181;
+  --destructive: #b4233d;
+  --destructive-foreground: #ffffff;
+  --border: #dce2ef;
+  --input: #d3dbea;
+  --ring: #515dd2;
+  --chart-1: #505bc8;
+  --chart-2: #027b72;
+  --chart-3: #ae5b25;
+  --chart-4: #a13c76;
+  --chart-5: #546785;
+  --radius: 0.875rem;
   --sidebar: oklch(0.985 0 0);
   --sidebar-foreground: oklch(0.145 0 0);
   --sidebar-primary: oklch(0.205 0 0);
@@ -41,15 +40,16 @@
 }
 
 .theme-ffc {
-  --primary: oklch(0.45 0.08 45);
-  --ring: oklch(0.45 0.08 45);
-  --accent: oklch(0.7 0.12 35);
+  --primary: #353b9b;
+  --ring: #515dd2;
+  --accent: #e8ebff;
 }
 
 .theme-hivy {
-  --primary: oklch(0.55 0.16 345);
-  --ring: oklch(0.55 0.16 345);
-  --accent: oklch(0.75 0.12 75);
+  --primary: #92275d;
+  --ring: #aa4077;
+  --accent: #fae8f2;
+  --accent-foreground: #75204c;
 }
 
 .dark {
@@ -100,8 +100,8 @@
 }
 
 @theme inline {
-  --font-sans: "Geist", "Geist Fallback";
-  --font-mono: "Geist Mono", "Geist Mono Fallback";
+  --font-sans: var(--font-geist), system-ui, sans-serif;
+  --font-mono: var(--font-geist-mono), monospace;
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
@@ -146,5 +146,29 @@
   }
   body {
     @apply bg-background text-foreground;
+  }
+}
+
+
+.crm-workspace {
+  background-image: radial-gradient(ellipse at top, color-mix(in srgb, var(--primary) 10%, transparent), transparent 40rem);
+}
+
+.crm-workspace main h1 {
+  letter-spacing: -0.045em;
+}
+
+.crm-workspace [data-slot="table-container"] {
+  overscroll-behavior-inline: contain;
+  scrollbar-width: thin;
+}
+
+.crm-dashboard-hero {
+  background: linear-gradient(120deg, #161d38, color-mix(in srgb, var(--primary) 62%, #171e3b));
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .crm-workspace [data-slot="button"]:active {
+    scale: 0.98;
   }
 }

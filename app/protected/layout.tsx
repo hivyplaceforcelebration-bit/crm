@@ -25,10 +25,10 @@ export default async function ProtectedLayout({
 
   return (
     <BrandProvider>
-      <div className="min-h-dvh bg-secondary/30">
-        <div className="mx-auto flex min-h-dvh w-full max-w-6xl flex-col bg-background sm:border-x">
+      <div className="crm-workspace min-h-dvh bg-background">
+        <div className="mx-auto flex min-h-dvh w-full max-w-6xl flex-col">
           <DashboardHeader user={user} />
-          <main className="min-w-0 flex-1 px-4 pt-5 pb-32 sm:px-6">
+          <main className="min-w-0 flex-1 px-4 pt-6 pb-36 sm:px-8">
             <RoleGate>{children}</RoleGate>
           </main>
         </div>

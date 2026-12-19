@@ -36,11 +36,11 @@ export function DashboardHeader({ user }: { user: User }) {
     .slice(0, 2)
 
   return (
-    <header className="sticky top-0 z-40 border-b bg-card/85 backdrop-blur-md">
+    <header className="sticky top-0 z-40 border-b border-border/70 bg-background/85 backdrop-blur-xl">
       <div className="flex h-14 items-center justify-between px-4 sm:px-6 gap-2">
         {/* Dynamic Logo/Brand Text */}
         <div className="flex items-center gap-2">
-          <Coffee className="h-5.5 w-5.5 text-primary" />
+          <span className="grid size-8 shrink-0 place-items-center rounded-xl bg-primary text-primary-foreground"><Coffee className="size-4" /></span>
           <span className="font-bold text-primary tracking-tight text-sm sm:text-base">
             {activeBrand.logoText}
           </span>

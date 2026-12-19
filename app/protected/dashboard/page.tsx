@@ -76,7 +76,7 @@ export default function DashboardPage() {
   return (
     <div className="space-y-5">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+      <div className="crm-dashboard-hero flex flex-col items-start justify-between gap-6 rounded-3xl px-5 py-6 text-white sm:flex-row sm:items-center sm:px-8 sm:py-8">
         <div>
           <h1 className="text-2xl md:text-3xl font-bold tracking-tight">Dashboard</h1>
           <p className="text-muted-foreground">
@@ -84,10 +84,10 @@ export default function DashboardPage() {
           </p>
         </div>
         <div className="flex gap-2">
-          <Button variant="outline" size="icon" onClick={load} disabled={loading}>
+          <Button variant="outline" size="icon" aria-label="Refresh dashboard" className="border-white/25 bg-white/10 text-white hover:bg-white/20 hover:text-white" onClick={load} disabled={loading}>
             <RefreshCw className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} />
           </Button>
-          <Button asChild>
+          <Button asChild className="bg-white text-slate-900 hover:bg-white/90">
             <Link href="/protected/bookings?new=1">
               <Plus className="h-4 w-4 mr-2" />New Booking
             </Link>
@@ -96,14 +96,14 @@ export default function DashboardPage() {
       </div>
 
       {/* Today's Stats */}
-      <div className="grid gap-4 grid-cols-2 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Card>
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
             <CardTitle className="text-sm font-medium">Today&apos;s Bookings</CardTitle>
-            <Calendar className="h-4 w-4 text-muted-foreground" />
+            <span className="grid size-8 shrink-0 place-items-center rounded-xl bg-indigo-100 text-indigo-800"><Calendar className="size-4" /></span>
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold">{bookingStats.todayCount}</div>
+            <div className="text-2xl font-semibold tracking-tight tabular-nums">{bookingStats.todayCount}</div>
             <div className="flex items-center text-xs text-emerald-600 mt-1">
               <ArrowUpRight className="h-3 w-3 mr-1" />
               {bookingStats.confirmedToday} confirmed
@@ -113,10 +113,10 @@ export default function DashboardPage() {
         <Card>
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
             <CardTitle className="text-sm font-medium">Today&apos;s Revenue</CardTitle>
-            <IndianRupee className="h-4 w-4 text-muted-foreground" />
+            <span className="grid size-8 shrink-0 place-items-center rounded-xl bg-emerald-100 text-emerald-800"><IndianRupee className="size-4" /></span>
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold">₹{bookingStats.todayRevenue.toLocaleString()}</div>
+            <div className="text-2xl font-semibold tracking-tight tabular-nums">₹{bookingStats.todayRevenue.toLocaleString()}</div>
             <div className="text-xs text-muted-foreground mt-1">
               ₹{bookingStats.monthRevenue.toLocaleString()} this month
             </div>
@@ -125,10 +125,10 @@ export default function DashboardPage() {
         <Card>
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
             <CardTitle className="text-sm font-medium">New Leads</CardTitle>
-            <Users className="h-4 w-4 text-muted-foreground" />
+            <span className="grid size-8 shrink-0 place-items-center rounded-xl bg-sky-100 text-sky-800"><Users className="size-4" /></span>
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold">{leadStats.new}</div>
+            <div className="text-2xl font-semibold tracking-tight tabular-nums">{leadStats.new}</div>
             <div className="text-xs text-muted-foreground mt-1">
               {leadStats.total} total leads
             </div>
@@ -137,10 +137,10 @@ export default function DashboardPage() {
         <Card>
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
             <CardTitle className="text-sm font-medium">Conversion Rate</CardTitle>
-            <Target className="h-4 w-4 text-muted-foreground" />
+            <span className="grid size-8 shrink-0 place-items-center rounded-xl bg-amber-100 text-amber-800"><Target className="size-4" /></span>
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold">{conversionRate}%</div>
+            <div className="text-2xl font-semibold tracking-tight tabular-nums">{conversionRate}%</div>
             <div className="text-xs text-muted-foreground mt-1">
               {leadStats.converted} converted
             </div>

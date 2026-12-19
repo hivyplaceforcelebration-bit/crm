@@ -55,8 +55,8 @@ export function MobileBottomNav() {
   const visibleMoreItems = moreItems.filter((t) => t.href === "/protected/settings" ? role === "admin" : canAccessRoute(role, t.href))
 
   return (
-    <nav aria-label="Main navigation" className="fixed inset-x-0 bottom-0 z-50 mx-auto w-full max-w-6xl border-t bg-card/95 px-2 pb-[env(safe-area-inset-bottom)] backdrop-blur-lg sm:border-x">
-      <div className="mx-auto flex h-[68px] max-w-xl items-center justify-around">
+    <nav aria-label="Main navigation" className="fixed inset-x-3 bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-50 mx-auto max-w-xl rounded-[1.6rem] border border-border/80 bg-card/95 px-2 shadow-[0_12px_45px_-15px_#171e5455] backdrop-blur-xl">
+      <div className="mx-auto flex h-[64px] max-w-xl items-center justify-around">
         {visibleBottomTabs.map((tab) => {
           const isActive = pathname === tab.href || (tab.href === "/protected/dashboard" && pathname === "/protected")
           const Icon = tab.icon
@@ -71,8 +71,8 @@ export function MobileBottomNav() {
                 isActive ? "text-primary scale-105" : "text-muted-foreground hover:text-foreground"
               )}
             >
-              <span className={cn("rounded-full px-4 py-1", isActive && "bg-primary/10")}><Icon className="size-5" /></span>
-              <span className="text-[10px] font-semibold tracking-wide">{tab.name}</span>
+              <span className={cn("rounded-full px-4 py-1", isActive && "bg-primary text-primary-foreground")}><Icon className="size-5" /></span>
+              <span className="text-[11px] font-medium">{tab.name}</span>
             </Link>
           )
         })}
@@ -87,7 +87,7 @@ export function MobileBottomNav() {
               )}
             >
               <Menu className="h-5.5 w-5.5" />
-              <span className="text-[10px] font-semibold tracking-wide">More</span>
+              <span className="text-[11px] font-medium">More</span>
             </button>
           </SheetTrigger>
           <SheetContent side="bottom" className="mx-auto max-w-xl rounded-t-2xl max-h-[85vh] p-0 overflow-y-auto">
