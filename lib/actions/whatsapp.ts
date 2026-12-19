@@ -174,7 +174,11 @@ export async function sendInvoiceMessage(invoice: {
     ``,
     `Thank you for choosing us! 💕`
   )
-  return sendWhatsAppText(invoice.customer_phone, lines.join("\n"))
+  const text = lines.join("\n")
+  if (invoice.outlet === "Surat" && existsSync(hivySender)) {
+    return sendFromHostinger(invoice.customer_phone, text)
+  }
+  return sendWhatsAppText(invoice.customer_phone, text)
 }
 
 const TEAM_ALERT_FALLBACK = `🔔 NEW BOOKING CONFIRMED

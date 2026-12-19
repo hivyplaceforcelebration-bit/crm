@@ -5,6 +5,7 @@ import { createClient } from "@/lib/supabase/server"
 import { foodOptions, bookingMoments } from "@/lib/booking-form-options"
 import { getWebsiteBookingSlots } from "@/lib/booking-periods"
 import { sendBookingConfirmation, sendTeamBookingAlert } from "@/lib/actions/whatsapp"
+import { deliverBookingInvoice } from "@/lib/booking-invoice"
 import { triggerGoogleCalendarSync } from "@/lib/trigger-google-calendar"
 
 const bookingForm = z.object({
@@ -61,7 +62,7 @@ export async function POST(request: Request) {
     base_amount: pkg.base_price,
     total_amount: pkg.base_price,
     special_request: `Partner: ${form.partner}\nCustomer city: ${form.city}\nFood preference: ${form.food}`,
-  }).select("booking_number").single()
+  }).select("id,booking_number").single()
   if (error) {
     console.error("Could not save confirmed booking", error.code)
     return NextResponse.json({ error: "Could not save the booking." }, { status: 500 })
@@ -80,11 +81,16 @@ export async function POST(request: Request) {
       total_amount: pkg.base_price,
     }
     const results = await Promise.allSettled([sendBookingConfirmation(payload), sendTeamBookingAlert(payload)])
+    const [invoice] = await Promise.allSettled([deliverBookingInvoice(db, booking.id)])
+    if (invoice.status === "rejected" || !invoice.value) {
+      console.error("Booking saved but invoice delivery failed", booking.booking_number)
+    }
     if (results.some((result) => result.status === "rejected" || !result.value)) {
       console.error("Booking confirmed but a WhatsApp notification failed", booking.booking_number)
     }
   })
   revalidatePath("/protected/bookings")
   revalidatePath("/protected/dashboard")
-  return NextResponse.json(booking, { status: 201 })
+  revalidatePath("/protected/invoices")
+  return NextResponse.json({ booking_number: booking.booking_number }, { status: 201 })
 }

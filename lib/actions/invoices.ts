@@ -1,5 +1,6 @@
 "use server"
 
+import { ensureBookingInvoice } from "@/lib/booking-invoice"
 import { updatePaymentStatus } from "@/lib/actions/bookings"
 
 import { createClient } from "@/lib/supabase/server"
@@ -39,48 +40,9 @@ export async function getInvoice(id: string) {
 export async function createInvoiceFromBooking(bookingId: string) {
   const supabase = await createClient()
 
-  // Check if invoice already exists for this booking
-  const { data: existing } = await supabase
-    .from("invoices")
-    .select("id")
-    .eq("booking_id", bookingId)
-    .maybeSingle()
-
-  if (existing) return existing.id
-
-  // Fetch the booking
-  const { data: booking, error: bErr } = await supabase
-    .from("bookings")
-    .select("*")
-    .eq("id", bookingId)
-    .single()
-
-  if (bErr || !booking) throw new Error("Booking not found")
-
-  const { data, error } = await supabase
-    .from("invoices")
-    .insert({
-      invoice_number: "",
-      booking_id: bookingId,
-      customer_id: booking.customer_id || null,
-      customer_name: booking.customer_name,
-      customer_phone: booking.customer_phone,
-      outlet: booking.outlet,
-      subtotal: booking.total_amount,
-      discount: 0,
-      tax: 0,
-      total_amount: booking.total_amount,
-      amount_paid: booking.amount_paid || 0,
-      payment_status: booking.payment_status || "pending",
-      payment_method: null,
-      notes: booking.notes || null,
-    })
-    .select("id")
-    .single()
-
-  if (error) throw error
+  const invoice = await ensureBookingInvoice(supabase, bookingId)
   revalidatePath("/protected/invoices")
-  return data.id
+  return invoice.id
 }
 
 export async function getInvoices(filters?: {

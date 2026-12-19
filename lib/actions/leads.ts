@@ -5,8 +5,8 @@ import { triggerGoogleCalendarSync } from "@/lib/trigger-google-calendar"
 
 import { createClient } from "@/lib/supabase/server"
 import { revalidatePath } from "next/cache"
-import { sendBookingConfirmation, sendTeamBookingAlert, sendInvoiceMessage } from "@/lib/actions/whatsapp"
-import { createInvoiceFromBooking, getInvoice } from "@/lib/actions/invoices"
+import { sendBookingConfirmation, sendTeamBookingAlert } from "@/lib/actions/whatsapp"
+import { deliverBookingInvoice } from "@/lib/booking-invoice"
 import { OCCASION_LABELS } from "@/lib/occasion-labels"
 
 export type Lead = {
@@ -214,12 +214,11 @@ export async function convertLeadToBooking(
     const results = await Promise.allSettled([
       sendBookingConfirmation(waPayload),
       sendTeamBookingAlert(waPayload),
-      (async () => {
-        const invoiceId = await createInvoiceFromBooking(newBooking.id)
-        const invoice = await getInvoice(invoiceId)
-        if (invoice.customer_phone) await sendInvoiceMessage({ ...invoice, customer_phone: invoice.customer_phone })
-      })(),
     ])
+    const [invoice] = await Promise.allSettled([deliverBookingInvoice(supabase, newBooking.id)])
+    if (invoice.status === "rejected" || !invoice.value) {
+      console.error("Converted booking saved but invoice delivery failed", newBooking.id)
+    }
     for (const result of results) {
       if (result.status === "rejected") console.error("Booking conversion follow-up failed", result.reason)
     }
