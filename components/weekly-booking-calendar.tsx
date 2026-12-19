@@ -19,6 +19,7 @@ import {
   Phone,
 } from "lucide-react"
 import { cn } from "@/lib/utils"
+import { getFfcCalendarEvents } from "@/lib/actions/google-calendar"
 import { getBookingsByWeek, type Booking } from "@/lib/actions/bookings"
 import { bookingPeriods, getBookingPeriod, getWebsiteBookingSlots, type BookingPeriod } from "@/lib/booking-periods"
 import { useBrand } from "@/hooks/use-brand"
@@ -63,6 +64,7 @@ export default function BookingCalendar({ embedded = false }: { embedded?: boole
   const outlet = activeCity
   const [bookings, setBookings] = useState<Booking[]>([])
   const [loading, setLoading]   = useState(true)
+  const [googleCalendar, setGoogleCalendar] = useState<Awaited<ReturnType<typeof getFfcCalendarEvents>>>(null)
   const [selected, setSelected] = useState<Booking | null>(null)
   const [selectedPeriod, setSelectedPeriod] = useState<{ date: string; label: string; period: BookingPeriod } | null>(null)
 
@@ -76,6 +78,7 @@ export default function BookingCalendar({ embedded = false }: { embedded?: boole
       const end   = formatDateKey(weekDates[6])
       const data  = await getBookingsByWeek(start, end, outlet === "all" ? undefined : outlet)
       setBookings(data)
+      if (outlet === "Vadodara") setGoogleCalendar(await getFfcCalendarEvents(start, end).catch(() => null))
     } catch {
       toast.error("Failed to load calendar")
     } finally {
@@ -253,6 +256,25 @@ export default function BookingCalendar({ embedded = false }: { embedded?: boole
           )}
         </CardContent>
       </Card>
+
+      {outlet === "Vadodara" && googleCalendar && (
+        <Card>
+          <CardHeader><CardTitle>FFC Google Calendar</CardTitle></CardHeader>
+          <CardContent className="space-y-2">
+            {googleCalendar.events.length === 0 && <p className="text-sm text-muted-foreground">No Google Calendar events this week.</p>}
+            {googleCalendar.events.map((event) => (
+              <div key={event.id} className="flex items-center justify-between gap-3 rounded-lg bg-muted/50 px-3 py-2 text-sm">
+                <span className="min-w-0 break-words font-medium">{event.title}</span>
+                <span className="shrink-0 text-xs text-muted-foreground">
+                  {new Date(event.start).toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short" })}
+                  {" · "}
+                  {event.allDay ? "All day" : new Date(event.start).toLocaleTimeString("en-IN", { timeZone: "Asia/Kolkata", hour: "numeric", minute: "2-digit" })}
+                </span>
+              </div>
+            ))}
+          </CardContent>
+        </Card>
+      )}
 
       <Dialog open={!!selectedPeriod && !selected} onOpenChange={(open) => { if (!open) setSelectedPeriod(null) }}>
         <DialogContent className="max-h-[85dvh] max-w-md overflow-y-auto">

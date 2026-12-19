@@ -56,6 +56,7 @@ function syncCrmBookings() {
     }
     for (const event of existing.values()) event.deleteEvent()
     console.log('Synced ' + bookings.length + ' upcoming bookings')
+    publishGoogleEvents(calendar, dayStart, secret)
   } finally {
     lock.releaseLock()
   }
@@ -74,4 +75,32 @@ function installCalendarSync() {
   if (!ScriptApp.getProjectTriggers().some(trigger => trigger.getHandlerFunction() === 'syncCrmBookings')) {
     ScriptApp.newTrigger('syncCrmBookings').timeBased().everyMinutes(15).create()
   }
+}
+
+function publishGoogleEvents(calendar, dayStart, secret) {
+  const start = new Date(+dayStart - 30 * 86400000)
+  const end = new Date(+dayStart + 90 * 86400000)
+  const events = calendar.getEvents(start, end)
+    .filter(event => !event.getTag(bookingTag))
+    .map(event => {
+      const startsAt = event.getStartTime().toISOString()
+      const visibility = event.getVisibility()
+      return {
+        id: event.getId() + '|' + startsAt,
+        title: visibility === CalendarApp.Visibility.PRIVATE || visibility === CalendarApp.Visibility.CONFIDENTIAL
+          ? 'Busy' : event.getTitle().slice(0, 250) || 'Calendar event',
+        start: startsAt,
+        end: event.getEndTime().toISOString(),
+        allDay: event.isAllDayEvent(),
+      }
+    })
+  const response = UrlFetchApp.fetch('https://crm.hivy.co.in/api/cron/google-calendar-events', {
+    method: 'post',
+    contentType: 'application/json',
+    payload: JSON.stringify(events),
+    followRedirects: false,
+    headers: { Authorization: 'Bearer ' + secret },
+  })
+  if (response.getResponseCode() !== 200) throw new Error('CRM did not accept Google calendar events')
+  console.log('Published ' + events.length + ' Google calendar events')
 }
