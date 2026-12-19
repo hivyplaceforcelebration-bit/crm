@@ -57,7 +57,7 @@ import {
 } from "@/lib/actions/bookings"
 import { getPackages, type Package } from "@/lib/actions/packages"
 import { createInvoiceFromBooking } from "@/lib/actions/invoices"
-import { getTimeSlots, type TimeSlot } from "@/lib/actions/settings"
+import { getWebsiteBookingSlots } from "@/lib/booking-periods"
 import { formatTimeRange } from "@/lib/utils"
 import { useBrand } from "@/hooks/use-brand"
 import { toast } from "sonner"
@@ -112,7 +112,6 @@ function BookingsPageInner() {
   const { activeCity, setActiveCity, isReady } = useBrand()
   const [bookings, setBookings] = useState<Booking[]>([])
   const [packages, setPackages] = useState<Package[]>([])
-  const [timeSlots, setTimeSlots] = useState<TimeSlot[]>([])
   const [stats, setStats] = useState({ todayCount: 0, todayRevenue: 0, monthRevenue: 0, confirmedToday: 0 })
   const [loading, setLoading] = useState(true)
   const [searchQuery, setSearchQuery] = useState("")
@@ -142,36 +141,33 @@ function BookingsPageInner() {
 
   // Quick-add from Calendar: /protected/bookings?new=1&date=...&slot=...&outlet=...
   useEffect(() => {
-    if (searchParams.get("new") !== "1") return
+    if (!isReady || searchParams.get("new") !== "1") return
     const date = searchParams.get("date")
     const slot = searchParams.get("slot")
     const outletParam = searchParams.get("outlet")
-    setForm((f) => ({
-      ...f,
-      booking_date: date || f.booking_date,
-      time_slot: slot || f.time_slot,
-      outlet: outletParam && outletParam !== "all" ? outletParam : f.outlet,
-    }))
+    setForm({
+      ...defaultForm,
+      booking_date: date || "",
+      time_slot: slot || "",
+      outlet: outletParam === "Surat" || outletParam === "Vadodara" ? outletParam : activeCity,
+    })
     setShowNewDialog(true)
-    router.replace("/protected/bookings")
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
+    router.replace("/protected/bookings", { scroll: false })
+  }, [activeCity, isReady, router, searchParams])
 
   const load = useCallback(async () => {
     if (!isReady) return
     setLoading(true)
     try {
       const cityFilter = outletFilter === "all" ? undefined : outletFilter
-      const [bData, bStats, pkgs, slots] = await Promise.all([
+      const [bData, bStats, pkgs] = await Promise.all([
         getBookings({ outlet: outletFilter, status: statusFilter }),
         getBookingStats(cityFilter),
         getPackages(),
-        getTimeSlots(),
       ])
       setBookings(bData)
       setStats(bStats)
       setPackages(pkgs)
-      setTimeSlots(slots)
     } catch (e) {
       toast.error("Failed to load bookings")
     } finally {
@@ -195,6 +191,7 @@ function BookingsPageInner() {
     const pkg = packages.find((p) => p.id === pkgId)
     setForm((f) => ({
       ...f,
+      time_slot: getWebsiteBookingSlots(f.outlet, pkg?.name).find((slot) => slot.label.split(" - ")[0] === f.time_slot.split(" - ")[0])?.label ?? "",
       package_id: pkgId,
       package_name: pkg?.name || "",
       experience_type: pkg?.experience_type || f.experience_type,
@@ -355,7 +352,7 @@ function BookingsPageInner() {
                 <div className="grid grid-cols-2 gap-3">
                   <div className="grid gap-1.5">
                     <Label>Outlet *</Label>
-                    <Select value={form.outlet} onValueChange={(outlet) => setForm((f) => ({ ...f, outlet, package_id: "", package_name: "", base_amount: 0, total_amount: 0 }))}>
+                    <Select value={form.outlet} onValueChange={(outlet) => setForm((f) => ({ ...f, outlet, time_slot: "", package_id: "", package_name: "", base_amount: 0, total_amount: 0 }))}>
                       <SelectTrigger><SelectValue /></SelectTrigger>
                       <SelectContent>
                         <SelectItem value="Surat">Surat</SelectItem>
@@ -375,10 +372,9 @@ function BookingsPageInner() {
                     <Select value={form.time_slot} onValueChange={(v) => setForm((f) => ({ ...f, time_slot: v }))}>
                       <SelectTrigger><SelectValue placeholder="Select slot" /></SelectTrigger>
                       <SelectContent>
-                        {timeSlots.filter((s) => s.is_active).map((s) => {
-                          const label = formatTimeRange(s.start_time, s.end_time)
-                          return <SelectItem key={s.id} value={label}>{s.slot_name} · {label}</SelectItem>
-                        })}
+                        {getWebsiteBookingSlots(form.outlet, form.package_name).map((slot) => (
+                          <SelectItem key={slot.label} value={slot.label}>{slot.label}{slot.area ? ` · ${slot.area}` : ""}</SelectItem>
+                        ))}
                       </SelectContent>
                     </Select>
                   </div>

@@ -13,31 +13,19 @@ import {
 import {
   ChevronLeft,
   ChevronRight,
-  Clock,
   RefreshCw,
   Users,
   IndianRupee,
   Phone,
-  CalendarDays,
   Plus,
 } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { getBookingsByWeek, type Booking } from "@/lib/actions/bookings"
-import { getTimeSlots } from "@/lib/actions/settings"
-import { formatTimeRange } from "@/lib/utils"
+import { bookingPeriods, getBookingPeriod, getWebsiteBookingSlots, type BookingPeriod } from "@/lib/booking-periods"
 import { useBrand } from "@/hooks/use-brand"
 import { toast } from "sonner"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
-
-const statusColors: Record<string, string> = {
-  confirmed:  "bg-emerald-50 border-emerald-300 hover:bg-emerald-100",
-  pending:    "bg-amber-50 border-amber-300 hover:bg-amber-100",
-  on_hold:    "bg-orange-50 border-orange-300 hover:bg-orange-100",
-  completed:  "bg-slate-100 border-slate-300 hover:bg-slate-200",
-  cancelled:  "bg-red-50 border-red-200 hover:bg-red-100",
-  no_show:    "bg-red-50 border-red-200 hover:bg-red-100",
-}
 
 const statusDot: Record<string, string> = {
   confirmed: "bg-emerald-500",
@@ -58,7 +46,7 @@ const occasionEmoji: Record<string, string> = {
 }
 
 function formatDateKey(date: Date) {
-  return date.toISOString().split("T")[0]
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`
 }
 
 function getWeekDates(anchor: Date) {
@@ -79,13 +67,7 @@ export default function BookingCalendar({ embedded = false }: { embedded?: boole
   const [bookings, setBookings] = useState<Booking[]>([])
   const [loading, setLoading]   = useState(true)
   const [selected, setSelected] = useState<Booking | null>(null)
-  const [timeSlots, setTimeSlots] = useState<string[]>([])
-
-  useEffect(() => {
-    getTimeSlots()
-      .then((slots) => setTimeSlots(slots.filter((s) => s.is_active).map((s) => formatTimeRange(s.start_time, s.end_time))))
-      .catch(() => {})
-  }, [])
+  const [selectedPeriod, setSelectedPeriod] = useState<{ date: string; label: string; period: BookingPeriod } | null>(null)
 
   const weekDates = getWeekDates(anchor)
   const today     = formatDateKey(new Date())
@@ -106,19 +88,11 @@ export default function BookingCalendar({ embedded = false }: { embedded?: boole
 
   useEffect(() => { if (isReady) load() }, [load, isReady])
 
-  // Build lookup: dateKey → timeSlot → Booking[]
-  const grid: Record<string, Record<string, Booking[]>> = {}
-  for (const b of bookings) {
-    if (!grid[b.booking_date]) grid[b.booking_date] = {}
-    const slot = b.time_slot || "Unknown"
-    if (!grid[b.booking_date][slot]) grid[b.booking_date][slot] = []
-    grid[b.booking_date][slot].push(b)
-  }
-
-  // All unique slots that appear (merge with defaults)
-  const allSlots = Array.from(
-    new Set([...timeSlots, ...bookings.map(b => b.time_slot).filter(Boolean)])
-  )
+  const bookingsForPeriod = (date: string, period: BookingPeriod) =>
+    bookings.filter((booking) => booking.booking_date === date && getBookingPeriod(booking.time_slot) === period)
+  const periodBookings = selectedPeriod ? bookingsForPeriod(selectedPeriod.date, selectedPeriod.period) : []
+  const periodSlots = getWebsiteBookingSlots(outlet).filter((slot) => slot.name === selectedPeriod?.period)
+  const ungroupedBookings = bookings.filter((booking) => !getBookingPeriod(booking.time_slot))
 
   const navigate = (dir: number) => {
     const d = new Date(anchor)
@@ -130,46 +104,6 @@ export default function BookingCalendar({ embedded = false }: { embedded?: boole
     const params = new URLSearchParams({ new: "1", date: dateKey, slot })
     if (outlet !== "all") params.set("outlet", outlet)
     router.push(`/protected/bookings?${params.toString()}`)
-  }
-
-  const renderSlot = (date: Date, slot: string, compact = false) => {
-    const dateKey = formatDateKey(date)
-    const cellBookings = grid[dateKey]?.[slot] || []
-    const booking = cellBookings[0]
-    const count = cellBookings.length
-    const dayLabel = date.toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "short" })
-
-    return (
-      <button
-        key={compact ? slot : dateKey}
-        type="button"
-        className={cn(
-          "min-w-0 rounded-lg border-2 transition-colors",
-          compact ? "grid min-h-11 place-items-center" : "min-h-16 p-1.5 text-left",
-          booking ? statusColors[booking.status] || "bg-blue-50 border-blue-200" : "bg-green-50 border-green-200 hover:bg-green-100",
-        )}
-        onClick={() => booking ? setSelected(booking) : quickAdd(dateKey, slot)}
-        aria-label={booking ? `${dayLabel}, ${slot}, ${count} booked, ${booking.status.replaceAll("_", " ")}` : `Add booking for ${dayLabel}, ${slot}`}
-      >
-        {!booking ? (
-          <Plus aria-hidden="true" className="mx-auto size-3.5 text-muted-foreground" />
-        ) : compact ? (
-          <span className="flex items-center gap-1 text-xs font-semibold">
-            <span className={cn("size-2 rounded-full", statusDot[booking.status] || "bg-blue-500")} />
-            {count}
-          </span>
-        ) : (
-          <>
-            <span className="flex items-center gap-1">
-              <span>{occasionEmoji[booking.experience_type] || "✨"}</span>
-              <span className={cn("size-2 shrink-0 rounded-full", statusDot[booking.status] || "bg-blue-500")} />
-              {count > 1 && <Badge variant="secondary" className="ml-auto h-4 px-1 text-[9px]">+{count - 1}</Badge>}
-            </span>
-            <span className="block truncate text-[10px] font-semibold">{booking.customer_name}</span>
-          </>
-        )}
-      </button>
-    )
   }
 
   // Stats
@@ -287,91 +221,85 @@ export default function BookingCalendar({ embedded = false }: { embedded?: boole
             </div>
           ) : (
             <>
-            <div className="overflow-x-auto md:hidden">
-              {allSlots.length > 0 && (
-                <div
-                  className="grid gap-1"
-                  style={{ gridTemplateColumns: `44px repeat(${allSlots.length}, minmax(44px, 1fr))` }}
-                >
-                  <div className="sticky left-0 z-10 self-center bg-card text-[10px] font-medium text-muted-foreground">Date</div>
-                  {allSlots.map((slot) => (
-                    <div key={slot} title={slot} className="pb-1 text-center text-[10px] font-medium leading-tight text-muted-foreground">
-                      {slot.split(/\s+[-–—]\s+/).map((time, index) => (
-                        <span key={index} className="block">{time}</span>
-                      ))}
-                    </div>
-                  ))}
-                  {weekDates.map((date) => (
-                    <div key={formatDateKey(date)} className="contents">
-                      <div className={cn(
-                        "sticky left-0 z-10 rounded-lg py-1 text-center",
-                        formatDateKey(date) === today ? "bg-primary text-primary-foreground" : "bg-muted",
-                      )}>
-                        <span className="block text-[10px]">{date.toLocaleDateString("en-IN", { weekday: "short" })}</span>
+              <div className="grid grid-cols-[3.25rem_repeat(3,minmax(0,1fr))] items-stretch gap-1 sm:grid-cols-[5rem_repeat(3,minmax(0,1fr))]">
+                <span className="self-center text-xs font-medium text-muted-foreground">Date</span>
+                {bookingPeriods.map(({ name }) => (
+                  <span key={name} className="pb-1 text-center text-xs font-semibold sm:text-sm">{name}</span>
+                ))}
+                {weekDates.map((date) => {
+                  const dateKey = formatDateKey(date)
+                  const weekday = date.toLocaleDateString("en-IN", { weekday: "short" })
+                  const label = date.toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "short" })
+                  return (
+                    <div key={dateKey} className="contents">
+                      <div className={cn("rounded-lg py-1 text-center", dateKey === today ? "bg-primary text-primary-foreground" : "bg-muted")}>
+                        <span className="block text-[11px]">{weekday}</span>
                         <span className="block text-sm font-bold">{date.getDate()}</span>
                       </div>
-                      {allSlots.map((slot) => renderSlot(date, slot, true))}
+                      {bookingPeriods.map(({ name }) => {
+                        const count = bookingsForPeriod(dateKey, name).length
+                        return (
+                          <button
+                            key={name}
+                            type="button"
+                            className={cn("min-h-11 min-w-0 rounded-lg px-1 text-center text-xs font-semibold transition-colors", count ? "bg-accent text-accent-foreground hover:bg-accent/70" : "bg-emerald-50 text-emerald-900 hover:bg-emerald-100")}
+                            aria-label={`${label}, ${name}, ${count === 0 ? "no bookings" : `${count} booked`}. View slots`}
+                            onClick={() => setSelectedPeriod({ date: dateKey, label, period: name })}
+                          >
+                            {count ? `${count} booked` : "Open"}
+                          </button>
+                        )
+                      })}
                     </div>
+                  )
+                })}
+              </div>
+              {ungroupedBookings.length > 0 && (
+                <div className="mt-3 space-y-1">
+                  <p className="text-xs text-muted-foreground">Bookings without a recognised time</p>
+                  {ungroupedBookings.map((booking) => (
+                    <Button key={booking.id} variant="ghost" size="sm" onClick={() => setSelected(booking)}>
+                      {booking.booking_date} · {booking.booking_number}
+                    </Button>
                   ))}
                 </div>
               )}
-              {allSlots.length === 0 && <p className="py-8 text-center text-sm text-muted-foreground">No time slots available</p>}
-            </div>
-            <div className="hidden overflow-x-auto md:block">
-              <div className="min-w-[750px]">
-                {/* Day header row */}
-                <div className="grid gap-1 mb-1" style={{ gridTemplateColumns: "140px repeat(7, 1fr)" }}>
-                  <div className="p-2">
-                    <Clock className="h-4 w-4 text-muted-foreground" />
-                  </div>
-                  {weekDates.map((date, i) => {
-                    const isToday = formatDateKey(date) === today
-                    return (
-                      <div
-                        key={i}
-                        className={cn(
-                          "p-2 text-center rounded-lg",
-                          isToday ? "bg-primary text-primary-foreground" : "bg-muted/40"
-                        )}
-                      >
-                        <p className="text-xs font-medium">
-                          {date.toLocaleDateString("en-IN", { weekday: "short" })}
-                        </p>
-                        <p className="text-base font-bold">{date.getDate()}</p>
-                      </div>
-                    )
-                  })}
-                </div>
-
-                {/* Slot rows */}
-                {allSlots.map((slot) => (
-                  <div
-                    key={slot}
-                    className="grid gap-1 mb-1"
-                    style={{ gridTemplateColumns: "140px repeat(7, 1fr)" }}
-                  >
-                    {/* Slot label */}
-                    <div className="p-2 bg-muted rounded-lg flex flex-col justify-center">
-                      <p className="text-xs font-semibold">{slot}</p>
-                    </div>
-
-                    {/* Day cells */}
-                    {weekDates.map((date) => renderSlot(date, slot))}
-                  </div>
-                ))}
-
-                {allSlots.length === 0 && !loading && (
-                  <div className="col-span-8 text-center py-12 text-muted-foreground">
-                    <CalendarDays className="h-8 w-8 mx-auto mb-2 opacity-40" />
-                    <p className="text-sm">No bookings this week</p>
-                  </div>
-                )}
-              </div>
-            </div>
             </>
           )}
         </CardContent>
       </Card>
+
+      <Dialog open={!!selectedPeriod && !selected} onOpenChange={(open) => { if (!open) setSelectedPeriod(null) }}>
+        <DialogContent className="max-h-[85dvh] max-w-md overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>{selectedPeriod?.label} · {selectedPeriod?.period}</DialogTitle>
+          </DialogHeader>
+          {periodBookings.length > 0 && (
+            <div className="space-y-2">
+              <p className="text-xs font-semibold text-muted-foreground">Bookings</p>
+              {periodBookings.map((booking) => (
+                <Button key={booking.id} variant="outline" className="flex h-auto w-full justify-between gap-2 whitespace-normal py-2 text-left" onClick={() => { setSelectedPeriod(null); setSelected(booking) }}>
+                  <span className="min-w-0 break-words">{booking.customer_name} · {booking.time_slot}</span>
+                  <span className={cn("size-2 shrink-0 rounded-full", statusDot[booking.status] || "bg-blue-500")} />
+                </Button>
+              ))}
+            </div>
+          )}
+          <div className="space-y-2">
+            <p className="text-xs font-semibold text-muted-foreground">Add booking</p>
+            {periodSlots.map((slot) => (
+              <Button key={slot.label} variant="outline" className="w-full justify-between" onClick={() => {
+                if (!selectedPeriod) return
+                quickAdd(selectedPeriod.date, slot.label)
+                setSelectedPeriod(null)
+              }}>
+                <span>{slot.label}{slot.area && <span className="ml-1 text-xs text-muted-foreground"> · {slot.area}</span>}</span>
+                <Plus aria-hidden="true" className="size-4" />
+              </Button>
+            ))}
+          </div>
+        </DialogContent>
+      </Dialog>
 
       {/* Booking detail dialog */}
       <Dialog open={!!selected} onOpenChange={() => setSelected(null)}>
