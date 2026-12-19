@@ -1,0 +1,77 @@
+const calendarId = 'friendsfactorycafe@gmail.com'
+const timeZone = 'Asia/Kolkata'
+const bookingTag = 'cafe-crm-booking'
+
+function syncCrmBookings() {
+  const lock = LockService.getScriptLock()
+  if (!lock.tryLock(1000)) return
+  try {
+    const secret = PropertiesService.getScriptProperties().getProperty('CALENDAR_SYNC_SECRET')
+    if (!secret) throw new Error('Calendar sync secret is missing')
+    const response = UrlFetchApp.fetch('https://crm.hivy.co.in/api/cron/calendar-bookings', {
+      headers: { Authorization: 'Bearer ' + secret },
+      followRedirects: false
+    })
+    const { bookings } = JSON.parse(response.getContentText())
+    if (!Array.isArray(bookings)) throw new Error('Invalid CRM response')
+
+    const calendar = CalendarApp.getCalendarById(calendarId)
+    if (!calendar) throw new Error('FFC calendar is unavailable')
+    const today = Utilities.formatDate(new Date(), timeZone, 'yyyy-MM-dd')
+    const dayStart = new Date(today + 'T00:00:00+05:30')
+    const dates = bookings.map(booking => booking.booking_date)
+    const props = PropertiesService.getScriptProperties()
+    const horizon = [today, props.getProperty('SYNC_HORIZON') || today, ...dates].sort().pop()
+    const until = new Date(new Date(horizon + 'T00:00:00+05:30').getTime() + 2 * 86400000)
+    props.setProperty('SYNC_HORIZON', horizon)
+
+    const planned = bookings.map(booking => {
+      const [start, end] = booking.time_slot.split(/\s*[-–—]\s*/)
+      const startTime = bookingTime(booking.booking_date, start)
+      let endTime = end ? bookingTime(booking.booking_date, end) : new Date(+startTime + 3 * 3600000)
+      if (+endTime <= +startTime) endTime = new Date(+endTime + 86400000)
+      return { booking, startTime, endTime }
+    })
+
+    const existing = new Map()
+    for (const event of calendar.getEvents(dayStart, until)) {
+      const bookingId = event.getTag(bookingTag)
+      if (bookingId) existing.set(bookingId, event)
+    }
+
+    for (const { booking, startTime, endTime } of planned) {
+      const title = `CRM booking ${booking.booking_number} · ${booking.outlet}`
+      let event = existing.get(booking.id)
+      if (event) {
+        if (event.getTitle() !== title) event.setTitle(title)
+        if (+event.getStartTime() !== +startTime || +event.getEndTime() !== +endTime) {
+          event.setTime(startTime, endTime)
+        }
+      } else {
+        event = calendar.createEvent(title, startTime, endTime, { sendInvites: false })
+        event.setTag(bookingTag, booking.id)
+      }
+      if (!event.getPopupReminders().includes(2880)) event.addPopupReminder(2880)
+      existing.delete(booking.id)
+    }
+    for (const event of existing.values()) event.deleteEvent()
+    console.log('Synced ' + bookings.length + ' upcoming bookings')
+  } finally {
+    lock.releaseLock()
+  }
+}
+
+function bookingTime(date, time) {
+  const match = time.trim().match(/^(\d{1,2}):(\d{2})(?::\d{2})?\s*(AM|PM)?$/i)
+  if (!match) throw new Error('Unrecognized booking time format')
+  const [, hour, minute, period] = match
+  const hours = period ? Number(hour) % 12 + (period.toUpperCase() === 'PM' ? 12 : 0) : Number(hour)
+  return new Date(date + 'T' + String(hours).padStart(2, '0') + ':' + minute + ':00+05:30')
+}
+
+function installCalendarSync() {
+  syncCrmBookings()
+  if (!ScriptApp.getProjectTriggers().some(trigger => trigger.getHandlerFunction() === 'syncCrmBookings')) {
+    ScriptApp.newTrigger('syncCrmBookings').timeBased().everyMinutes(15).create()
+  }
+}
