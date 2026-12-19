@@ -8,7 +8,7 @@ import { getLetterheadForCity } from "@/hooks/use-brand"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { Separator } from "@/components/ui/separator"
-import { ArrowLeft, Printer, CheckCircle2, Clock, AlertCircle, Coffee } from "lucide-react"
+import { ArrowLeft, Download, CheckCircle2, Clock, AlertCircle, Coffee } from "lucide-react"
 import Link from "next/link"
 
 const statusConfig: Record<string, { label: string; color: string; icon: typeof CheckCircle2; bg: string }> = {
@@ -48,23 +48,28 @@ export function InvoicePrintView({
   const bookingDate = booking?.booking_date || invoice.created_at
   const occasion = booking ? OCCASION_LABELS[booking.experience_type] || "Celebration" : "Celebration"
 
-  const handlePrint = () => window.print()
+  const pdfUrl = `/api/invoices/${invoice.id}/pdf`
 
   return (
     <div className="min-h-screen bg-muted/30">
       {/* Toolbar — hidden on print */}
-      <div className="print:hidden sticky top-0 z-10 bg-background border-b px-6 py-3 flex items-center justify-between">
+      <div className="print:hidden sticky top-0 z-10 bg-background border-b px-6 py-3 flex flex-wrap items-center justify-between gap-2">
         <Button variant="ghost" size="sm" asChild>
           <Link href="/protected/invoices">
             <ArrowLeft className="w-4 h-4 mr-2" /> Back to Invoices
           </Link>
         </Button>
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-2">
           <Badge variant="outline" className={`border ${cfg.bg} ${cfg.color} font-semibold`}>
             <StatusIcon className="w-3 h-3 mr-1" /> {cfg.label}
           </Badge>
-          <Button onClick={handlePrint}>
-            <Printer className="w-4 h-4 mr-2" /> Print / Save PDF
+          <Button variant="outline" asChild>
+            <a href={pdfUrl} target="_blank" rel="noreferrer">View PDF</a>
+          </Button>
+          <Button asChild>
+            <a href={`${pdfUrl}?download=1`}>
+              <Download className="w-4 h-4 mr-2" /> Download PDF
+            </a>
           </Button>
         </div>
       </div>

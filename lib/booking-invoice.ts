@@ -1,5 +1,8 @@
 import type { Invoice } from "@/lib/actions/invoices"
-import { sendInvoiceMessage } from "@/lib/actions/whatsapp"
+import { sendInvoicePdf } from "@/lib/actions/whatsapp"
+import { renderInvoicePdf } from "@/lib/invoice-pdf"
+import type { Booking } from "@/lib/actions/bookings"
+import type { Outlet } from "@/lib/actions/settings"
 import type { createClient } from "@/lib/supabase/server"
 
 type BookingInvoiceClient = Awaited<ReturnType<typeof createClient>>
@@ -52,5 +55,11 @@ export async function ensureBookingInvoice(supabase: BookingInvoiceClient, booki
 export async function deliverBookingInvoice(supabase: BookingInvoiceClient, bookingId: string) {
   const invoice = await ensureBookingInvoice(supabase, bookingId)
   if (!invoice.customer_phone) return false
-  return sendInvoiceMessage({ ...invoice, customer_phone: invoice.customer_phone })
+  const { data: booking, error } = await supabase.from("bookings").select("*").eq("id", bookingId).single()
+  if (error || !booking) throw new Error("Booking not found")
+  const { data: outlet } = await supabase.from("outlets").select("*").eq("city", invoice.outlet || booking.outlet).limit(1).maybeSingle()
+  const pdf = await renderInvoicePdf(invoice, booking as Booking, outlet as Outlet | null)
+  const accepted = await sendInvoicePdf(invoice.customer_phone, invoice.invoice_number, pdf)
+  if (accepted) console.info("WhatsApp accepted invoice document", invoice.invoice_number)
+  return accepted
 }

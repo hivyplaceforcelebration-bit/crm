@@ -19,7 +19,7 @@ const HUB_API_KEY = process.env.WHATSAPP_HUB_API_KEY
 const localHivySender = join(homedir(), ".cafe-wa-test/hivy/send.mjs")
 const hivySender = existsSync(localHivySender) ? localHivySender : join(homedir(), "../..", ".cafe-wa-test/hivy/send.mjs")
 
-function sendFromHostinger(toPhone: string, text: string): Promise<boolean> {
+function sendFromHostinger(toPhone: string, text: string, attachment?: { pdfBase64: string; filename: string }): Promise<boolean> {
   const digits = toPhone.replace(/\D/g, "")
   const phone = digits.length === 10 ? "91" + digits : digits
   if (!/^[1-9]\d{9,14}$/.test(phone)) return Promise.resolve(false)
@@ -33,7 +33,7 @@ function sendFromHostinger(toPhone: string, text: string): Promise<boolean> {
       if (code !== 0) console.error("Hostinger HIVY WhatsApp send failed", code)
       resolve(code === 0)
     })
-    worker.stdin.end(JSON.stringify({ phone, text }))
+    worker.stdin.end(JSON.stringify({ phone, text, ...attachment }))
   })
 }
 
@@ -148,37 +148,13 @@ export async function sendBookingConfirmation(booking: {
   return sendWhatsAppText(booking.customer_phone, text)
 }
 
-export async function sendInvoiceMessage(invoice: {
-  invoice_number: string
-  customer_name: string
-  customer_phone: string
-  outlet: string | null
-  subtotal: number
-  discount: number
-  tax: number
-  total_amount: number
-  amount_paid: number
-  payment_status: string
-}) {
-  const outlet = (invoice.outlet && OUTLET_INFO[invoice.outlet]) || { name: invoice.outlet || "", address: "", teamPhone: "" }
-  const lines = [
-    `🧾 Invoice *${invoice.invoice_number}* from *${outlet.name}*`,
-    ``,
-    `Subtotal: ₹${invoice.subtotal.toLocaleString()}`,
-  ]
-  if (invoice.discount > 0) lines.push(`Discount: -₹${invoice.discount.toLocaleString()}`)
-  if (invoice.tax > 0) lines.push(`Tax: ₹${invoice.tax.toLocaleString()}`)
-  lines.push(
-    `*Total: ₹${invoice.total_amount.toLocaleString()}*`,
-    `Paid: ₹${invoice.amount_paid.toLocaleString()} (${invoice.payment_status})`,
-    ``,
-    `Thank you for choosing us! 💕`
-  )
-  const text = lines.join("\n")
-  if (invoice.outlet === "Surat" && existsSync(hivySender)) {
-    return sendFromHostinger(invoice.customer_phone, text)
-  }
-  return sendWhatsAppText(invoice.customer_phone, text)
+export async function sendInvoicePdf(phone: string, invoiceNumber: string, pdf: Buffer) {
+  const number = invoiceNumber.replace(/[^a-zA-Z0-9_-]/g, "-") || "invoice"
+  if (!existsSync(hivySender)) return false
+  return sendFromHostinger(phone, `Your booking invoice ${invoiceNumber} is attached.`, {
+    pdfBase64: pdf.toString("base64"),
+    filename: `${number}.pdf`,
+  })
 }
 
 const TEAM_ALERT_FALLBACK = `🔔 NEW BOOKING CONFIRMED

@@ -80,12 +80,15 @@ export async function POST(request: Request) {
       occasion: bookingMoments[form.moment as keyof typeof bookingMoments],
       total_amount: pkg.base_price,
     }
-    const results = await Promise.allSettled([sendBookingConfirmation(payload), sendTeamBookingAlert(payload)])
+    const confirmation = await sendBookingConfirmation(payload).catch(() => false)
+    const teamAlert = await sendTeamBookingAlert(payload).catch(() => false)
     const [invoice] = await Promise.allSettled([deliverBookingInvoice(db, booking.id)])
     if (invoice.status === "rejected" || !invoice.value) {
       console.error("Booking saved but invoice delivery failed", booking.booking_number)
     }
-    if (results.some((result) => result.status === "rejected" || !result.value)) {
+    if (confirmation && teamAlert) {
+      console.info("WhatsApp accepted booking confirmation and team alert", booking.booking_number)
+    } else {
       console.error("Booking confirmed but a WhatsApp notification failed", booking.booking_number)
     }
   })
