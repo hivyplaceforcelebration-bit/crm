@@ -241,7 +241,7 @@ function BookingsPageInner() {
       if (form.outlet === "Surat" || form.outlet === "Vadodara") setActiveCity(form.outlet)
       toast.success("Booking created!")
       setForm({ ...defaultForm, outlet: form.outlet })
-      load()
+      if (form.outlet === outletFilter && statusFilter === "all") void load()
     } catch (error) {
       setBookingError(error instanceof Error ? error.message : "The booking could not be saved. Please try again.")
     } finally {

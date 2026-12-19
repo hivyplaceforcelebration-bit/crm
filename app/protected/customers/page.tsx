@@ -60,7 +60,7 @@ function CustomersPageInner() {
   const [stats, setStats] = useState({ total: 0, vip: 0, totalRevenue: 0, avgSpend: 0, whatsappOptIn: 0 })
   const [loading, setLoading] = useState(true)
   const [searchQuery, setSearchQuery] = useState(() => searchParams.get("search") || "")
-  const [selectedCity, setSelectedCity] = useState("all")
+  const [selectedCity, setSelectedCity] = useState<string>(activeCity)
   const [selectedTag, setSelectedTag] = useState("all")
   const [spendFilter, setSpendFilter] = useState("all")
   const [visitFilter, setVisitFilter] = useState("all")
