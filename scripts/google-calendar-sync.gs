@@ -50,6 +50,11 @@ function syncCrmBookings() {
       } else {
         event = calendar.createEvent(title, startTime, endTime, { sendInvites: false })
         event.setTag(bookingTag, booking.id)
+        event.setVisibility(CalendarApp.Visibility.PRIVATE)
+      }
+      if (typeof booking.description === "string" && event.getDescription() !== booking.description) {
+        event.setVisibility(CalendarApp.Visibility.PRIVATE)
+        event.setDescription(booking.description)
       }
       if (!event.getPopupReminders().includes(2880)) event.addPopupReminder(2880)
       existing.delete(booking.id)
