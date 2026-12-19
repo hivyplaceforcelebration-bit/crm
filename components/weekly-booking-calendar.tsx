@@ -5,13 +5,6 @@ import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
-import {
   Dialog,
   DialogContent,
   DialogHeader,
@@ -21,7 +14,6 @@ import {
   ChevronLeft,
   ChevronRight,
   Clock,
-  MapPin,
   RefreshCw,
   Users,
   IndianRupee,
@@ -83,7 +75,7 @@ export default function BookingCalendar({ embedded = false }: { embedded?: boole
   const router = useRouter()
   const { activeCity, isReady } = useBrand()
   const [anchor, setAnchor]     = useState(() => new Date())
-  const [outlet, setOutlet]     = useState("all")
+  const outlet = activeCity
   const [bookings, setBookings] = useState<Booking[]>([])
   const [loading, setLoading]   = useState(true)
   const [selected, setSelected] = useState<Booking | null>(null)
@@ -97,11 +89,6 @@ export default function BookingCalendar({ embedded = false }: { embedded?: boole
 
   const weekDates = getWeekDates(anchor)
   const today     = formatDateKey(new Date())
-
-  // Sync outlet with global brand switcher
-  useEffect(() => {
-    if (isReady) setOutlet(activeCity)
-  }, [activeCity, isReady])
 
   const load = useCallback(async () => {
     setLoading(true)
@@ -169,17 +156,6 @@ export default function BookingCalendar({ embedded = false }: { embedded?: boole
           <Button variant="outline" size="icon" onClick={load} disabled={loading}>
             <RefreshCw className={cn("h-4 w-4", loading && "animate-spin")} />
           </Button>
-          <Select value={outlet} onValueChange={setOutlet}>
-            <SelectTrigger className="w-[150px]">
-              <MapPin className="mr-2 h-4 w-4" />
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">All Outlets</SelectItem>
-              <SelectItem value="Surat">Surat</SelectItem>
-              <SelectItem value="Vadodara">Vadodara</SelectItem>
-            </SelectContent>
-          </Select>
           <Link href="/protected/bookings?new=1">
             <Button>
               <Plus className="mr-2 h-4 w-4" />

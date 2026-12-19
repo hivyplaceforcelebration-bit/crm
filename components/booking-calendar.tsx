@@ -121,7 +121,7 @@ interface FullWidthCalendarProps {
 export function FullWidthCalendar({ className }: FullWidthCalendarProps) {
   const [currentDate, setCurrentDate] = React.useState(new Date(2026, 0, 1))
   const [selectedDate, setSelectedDate] = React.useState<Date | null>(null)
-  const [selectedOutlet, setSelectedOutlet] = React.useState<string>("all")
+  const [selectedOutlet, setSelectedOutlet] = React.useState<string>("Vadodara")
   const [isDialogOpen, setIsDialogOpen] = React.useState(false)
 
   const year = currentDate.getFullYear()
@@ -185,7 +185,6 @@ export function FullWidthCalendar({ className }: FullWidthCalendarProps) {
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="all">All Outlets</SelectItem>
                 <SelectItem value="Surat">Surat</SelectItem>
                 <SelectItem value="Vadodara">Vadodara</SelectItem>
               </SelectContent>
@@ -458,7 +457,7 @@ export function BookingCalendar({
   showBookingList = true 
 }: BookingCalendarProps) {
   const [selectedDate, setSelectedDate] = React.useState<Date | undefined>(new Date(2026, 0, 7))
-  const [selectedOutlet, setSelectedOutlet] = React.useState<string>("all")
+  const [selectedOutlet, setSelectedOutlet] = React.useState<string>("Vadodara")
   const [currentMonth, setCurrentMonth] = React.useState<Date>(new Date(2026, 0, 1))
 
   const formatDateKey = (date: Date) => {
@@ -490,7 +489,6 @@ export function BookingCalendar({
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="all">All Outlets</SelectItem>
                 <SelectItem value="Surat">Surat</SelectItem>
                 <SelectItem value="Vadodara">Vadodara</SelectItem>
               </SelectContent>

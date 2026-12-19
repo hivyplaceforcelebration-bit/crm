@@ -3,7 +3,7 @@
 import { useState, useEffect, useCallback, Suspense } from "react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import { FullWidthCalendar } from "@/components/booking-calendar"
+import BookingCalendar from "@/components/weekly-booking-calendar"
 import {
   Plus, Search, Filter, Calendar, CalendarDays, Clock, Users, MapPin,
   MoreHorizontal, CheckCircle2, XCircle, AlertCircle, IndianRupee,
@@ -109,7 +109,7 @@ const defaultForm = {
 function BookingsPageInner() {
   const router = useRouter()
   const searchParams = useSearchParams()
-  const { activeCity, isReady } = useBrand()
+  const { activeCity, setActiveCity, isReady } = useBrand()
   const [bookings, setBookings] = useState<Booking[]>([])
   const [packages, setPackages] = useState<Package[]>([])
   const [timeSlots, setTimeSlots] = useState<TimeSlot[]>([])
@@ -117,7 +117,7 @@ function BookingsPageInner() {
   const [loading, setLoading] = useState(true)
   const [searchQuery, setSearchQuery] = useState("")
   const [statusFilter, setStatusFilter] = useState("all")
-  const [outletFilter, setOutletFilter] = useState("all")
+  const [outletFilter, setOutletFilter] = useState<string>(activeCity)
   const [showNewDialog, setShowNewDialog] = useState(false)
   const [saving, setSaving] = useState(false)
   const [bookingError, setBookingError] = useState("")
@@ -238,7 +238,7 @@ function BookingsPageInner() {
       setShowNewDialog(false)
       setSearchQuery("")
       setStatusFilter("all")
-      if (activeCity === "all") setOutletFilter(form.outlet)
+      if (form.outlet === "Surat" || form.outlet === "Vadodara") setActiveCity(form.outlet)
       toast.success("Booking created!")
       setForm({ ...defaultForm, outlet: form.outlet })
       load()
@@ -497,7 +497,6 @@ function BookingsPageInner() {
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="all">All Outlets</SelectItem>
               <SelectItem value="Surat">Surat</SelectItem>
               <SelectItem value="Vadodara">Vadodara</SelectItem>
             </SelectContent>
@@ -529,7 +528,7 @@ function BookingsPageInner() {
         </TabsList>
 
         <TabsContent value="calendar" className="mt-4">
-          <FullWidthCalendar />
+          <BookingCalendar embedded />
         </TabsContent>
 
         <TabsContent value="table" className="mt-4">

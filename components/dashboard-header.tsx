@@ -55,7 +55,6 @@ export function DashboardHeader({ user }: { user: User }) {
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="all">All Outlets</SelectItem>
               <SelectItem value="Surat">Surat (HIVY)</SelectItem>
               <SelectItem value="Vadodara">Vadodara (FFC)</SelectItem>
             </SelectContent>

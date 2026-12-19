@@ -91,7 +91,7 @@ function StaffTab({ staff, onRefresh }: { staff: StaffMember[]; onRefresh: () =>
   const [editStaff, setEditStaff] = useState<StaffMember | null>(null)
   const [form, setForm]         = useState(blankForm())
   const [saving, setSaving]     = useState(false)
-  const [outlet, setOutlet]     = useState("all")
+  const [outlet, setOutlet]     = useState("Vadodara")
 
   const filtered = outlet === "all"
     ? staff
@@ -148,7 +148,6 @@ function StaffTab({ staff, onRefresh }: { staff: StaffMember[]; onRefresh: () =>
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="all">All Outlets</SelectItem>
               <SelectItem value="Vadodara">Vadodara</SelectItem>
               <SelectItem value="Surat">Surat</SelectItem>
             </SelectContent>
@@ -375,7 +374,7 @@ function StaffTab({ staff, onRefresh }: { staff: StaffMember[]; onRefresh: () =>
 
 function AttendanceTab({ allStaff }: { allStaff: StaffMember[] }) {
   const [date, setDate]     = useState(todayISO())
-  const [outlet, setOutlet] = useState("all")
+  const [outlet, setOutlet] = useState("Vadodara")
   const [loading, setLoading] = useState(false)
   const [saving, setSaving]   = useState(false)
   const [saved, setSaved]     = useState(false)
@@ -433,7 +432,6 @@ function AttendanceTab({ allStaff }: { allStaff: StaffMember[] }) {
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value="all">All Outlets</SelectItem>
             <SelectItem value="Vadodara">Vadodara</SelectItem>
             <SelectItem value="Surat">Surat</SelectItem>
           </SelectContent>
@@ -564,7 +562,7 @@ function AttendanceTab({ allStaff }: { allStaff: StaffMember[] }) {
 
 function PayrollTab({ allStaff }: { allStaff: StaffMember[] }) {
   const [month, setMonth]   = useState(currentMonth())
-  const [outlet, setOutlet] = useState("all")
+  const [outlet, setOutlet] = useState("Vadodara")
   const [loading, setLoading]     = useState(false)
   const [generating, setGenerating] = useState(false)
   const [run, setRun]       = useState<PayrollRun | null>(null)
@@ -658,7 +656,6 @@ function PayrollTab({ allStaff }: { allStaff: StaffMember[] }) {
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value="all">All Outlets</SelectItem>
             <SelectItem value="Vadodara">Vadodara</SelectItem>
             <SelectItem value="Surat">Surat</SelectItem>
           </SelectContent>

@@ -86,7 +86,7 @@ function formatCompact(n: number) {
 export default function AnalyticsPage() {
   const { activeCity, activeBrand, isReady } = useBrand()
   const [days, setDays] = useState("30")
-  const [outlet, setOutlet] = useState("all")
+  const [outlet, setOutlet] = useState<string>(activeCity)
   const [data, setData] = useState<AnalyticsData | null>(null)
   const [loading, setLoading] = useState(true)
 
@@ -200,7 +200,6 @@ export default function AnalyticsPage() {
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="all">All Outlets</SelectItem>
                 <SelectItem value="Surat">Surat</SelectItem>
                 <SelectItem value="Vadodara">Vadodara</SelectItem>
               </SelectContent>

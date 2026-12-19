@@ -41,7 +41,7 @@ export default function InvoicesPage() {
   const [loading, setLoading] = useState(true)
   const [searchQuery, setSearchQuery] = useState("")
   const [statusFilter, setStatusFilter] = useState("all")
-  const [outletFilter, setOutletFilter] = useState("all")
+  const [outletFilter, setOutletFilter] = useState<string>(activeCity)
   const [showPayDialog, setShowPayDialog] = useState(false)
   const [selectedInvoice, setSelectedInvoice] = useState<Invoice | null>(null)
   const [saving, setSaving] = useState(false)
@@ -165,7 +165,6 @@ export default function InvoicesPage() {
               <Building className="mr-2 h-4 w-4" /><SelectValue />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="all">All Outlets</SelectItem>
               <SelectItem value="Surat">Surat</SelectItem>
               <SelectItem value="Vadodara">Vadodara</SelectItem>
             </SelectContent>

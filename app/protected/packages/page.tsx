@@ -65,7 +65,7 @@ export default function PackagesPage() {
   const [addOns, setAddOns] = useState<AddOn[]>([])
   const [loading, setLoading] = useState(true)
   const [searchQuery, setSearchQuery] = useState("")
-  const [outletFilter, setOutletFilter] = useState("all")
+  const [outletFilter, setOutletFilter] = useState<string>(activeCity)
   const [showPkgDialog, setShowPkgDialog] = useState(false)
   const [showAddOnDialog, setShowAddOnDialog] = useState(false)
   const [editingPkg, setEditingPkg] = useState<PkgType | null>(null)
@@ -316,7 +316,6 @@ export default function PackagesPage() {
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="all">All Outlets</SelectItem>
               <SelectItem value="Surat">Surat</SelectItem>
               <SelectItem value="Vadodara">Vadodara</SelectItem>
             </SelectContent>

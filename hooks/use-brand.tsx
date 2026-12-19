@@ -72,14 +72,14 @@ const brands: Record<ActiveCity, BrandInfo> = {
 }
 
 export function BrandProvider({ children }: { children: React.ReactNode }) {
-  const [activeCity, setActiveCityState] = useState<ActiveCity>("all")
+  const [activeCity, setActiveCityState] = useState<ActiveCity>("Vadodara")
   const [isReady, setIsReady] = useState(false)
 
   // Hydrate activeCity from localStorage on mount
   useEffect(() => {
     try {
       const stored = localStorage.getItem("crm_active_city") as ActiveCity
-      if (stored && brands[stored]) {
+      if (stored === "Vadodara" || stored === "Surat") {
         setActiveCityState(stored)
       }
     } catch (e) {
@@ -90,7 +90,7 @@ export function BrandProvider({ children }: { children: React.ReactNode }) {
   }, [])
 
   const setActiveCity = (city: ActiveCity) => {
-    if (!brands[city]) return
+    if (city !== "Vadodara" && city !== "Surat") return
     setActiveCityState(city)
     try {
       localStorage.setItem("crm_active_city", city)
