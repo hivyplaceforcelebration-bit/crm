@@ -59,7 +59,7 @@ export async function deliverBookingInvoice(supabase: BookingInvoiceClient, book
   if (error || !booking) throw new Error("Booking not found")
   const { data: outlet } = await supabase.from("outlets").select("*").eq("city", invoice.outlet || booking.outlet).limit(1).maybeSingle()
   const pdf = await renderInvoicePdf(invoice, booking as Booking, outlet as Outlet | null)
-  const accepted = await sendInvoicePdf(invoice.customer_phone, invoice.invoice_number, pdf)
+  const accepted = await sendInvoicePdf(invoice.customer_phone, invoice.invoice_number, pdf, invoice.outlet || booking.outlet)
   if (accepted) console.info("WhatsApp accepted invoice document", invoice.invoice_number)
   return accepted
 }

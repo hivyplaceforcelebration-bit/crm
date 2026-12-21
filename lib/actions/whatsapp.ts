@@ -1,14 +1,10 @@
 "use server"
 
-// Talks to the standalone WhatsApp automation hub (a separate Node service
-// using Baileys, deployed on Railway - see /Applications/WHATSAPP NEW TOOL
-// for all/backend). That hub owns one WhatsApp number connected via QR scan
-// and exposes a small internal API; this file is the CRM's only integration
-// point with it. Every call is best-effort: booking creation, status
-// changes etc. must never fail just because a WhatsApp send failed.
+// Hostinger uses bounded per-outlet pairing/sending operations with private
+// saved sessions. The hub integration remains as a fallback on other hosts.
+// Message failures must not fail booking creation or status changes.
 
-import { existsSync } from "node:fs"
-import { hivySender, sendFromHostinger } from "@/lib/whatsapp-hostinger"
+import { hostingerWhatsAppAvailable, hostingerSession, startHostingerPairing, disconnectHostinger, whatsappOutlet, sendFromHostinger } from "@/lib/whatsapp-hostinger"
 import { createClient } from "@/lib/supabase/server"
 
 const HUB_URL = process.env.WHATSAPP_HUB_URL
@@ -41,7 +37,8 @@ const OUTLET_INFO: Record<string, { name: string; address: string; teamPhone: st
   Vadodara: { name: "Friends Factory Cafe", address: "Sevasi - Canal Rd, Gotri, Vadodara", teamPhone: "917487888730" },
 }
 
-async function sendWhatsAppText(toPhone: string, text: string): Promise<boolean> {
+async function sendWhatsAppText(toPhone: string, text: string, outlet: string): Promise<boolean> {
+  if (hostingerWhatsAppAvailable()) return sendFromHostinger(toPhone, text, undefined, outlet)
   if (!HUB_URL || !HUB_API_KEY) {
     console.warn("WhatsApp hub not configured (WHATSAPP_HUB_URL / WHATSAPP_HUB_API_KEY) - skipping send")
     return false
@@ -50,7 +47,7 @@ async function sendWhatsAppText(toPhone: string, text: string): Promise<boolean>
     const res = await fetch(`${HUB_URL}/internal/send`, {
       method: "POST",
       headers: { "Content-Type": "application/json", "x-api-key": HUB_API_KEY },
-      body: JSON.stringify({ toPhone, text }),
+      body: JSON.stringify({ toPhone, text, outlet }),
       signal: AbortSignal.timeout(15000),
     })
     if (!res.ok) {
@@ -118,10 +115,7 @@ export async function sendBookingConfirmation(booking: {
 }) {
   const template = await getTemplateBody("Booking Confirmation - Customer", CUSTOMER_CONFIRMATION_FALLBACK)
   const text = fillTemplate(template, bookingVars(booking))
-  if (booking.outlet === "Surat" && existsSync(hivySender)) {
-    return sendFromHostinger(booking.customer_phone, text)
-  }
-  return sendWhatsAppText(booking.customer_phone, text)
+  return sendWhatsAppText(booking.customer_phone, text, booking.outlet)
 }
 
 const TEAM_ALERT_FALLBACK = `🔔 NEW BOOKING CONFIRMED
@@ -162,10 +156,7 @@ export async function sendTeamBookingAlert(booking: {
   if (!outlet.teamPhone) return false
   const template = await getTemplateBody("Booking Confirmation - Team", TEAM_ALERT_FALLBACK)
   const text = fillTemplate(template, bookingVars(booking))
-  if (booking.outlet === "Surat" && existsSync(hivySender)) {
-    return sendFromHostinger(outlet.teamPhone, text)
-  }
-  return sendWhatsAppText(outlet.teamPhone, text)
+  return sendWhatsAppText(outlet.teamPhone, text, booking.outlet)
 }
 
 export async function sendBookingReminder(booking: {
@@ -178,10 +169,7 @@ export async function sendBookingReminder(booking: {
   const outlet = OUTLET_INFO[booking.outlet] || { name: booking.outlet, address: "" }
   const date = new Date(booking.booking_date).toLocaleDateString("en-IN", { day: "numeric", month: "long" })
   const text = `Hi ${booking.customer_name}! A reminder that your celebration at *${outlet.name}* is ${timing === "day-before" ? "tomorrow" : "in two hours"}, on ${date} at ${booking.time_slot}. See you soon! 💕`
-  if (booking.outlet === "Surat" && existsSync(hivySender)) {
-    return sendFromHostinger(booking.customer_phone, text)
-  }
-  return sendWhatsAppText(booking.customer_phone, text)
+  return sendWhatsAppText(booking.customer_phone, text, booking.outlet)
 }
 
 export async function sendReviewRequest(booking: {
@@ -193,19 +181,34 @@ export async function sendReviewRequest(booking: {
     ? "https://www.google.com/maps?cid=12802205936360113080"
     : "https://g.page/r/CVQhSBwuUUhBEBM/review"
   const text = `Hi ${booking.customer_name}! Thank you for celebrating with us at ${OUTLET_INFO[booking.outlet]?.name || booking.outlet}. If you’d like to share your experience, please leave us a Google review: ${link}`
-  if (booking.outlet === "Surat" && existsSync(hivySender)) {
-    return sendFromHostinger(booking.customer_phone, text)
-  }
-  return sendWhatsAppText(booking.customer_phone, text)
+  return sendWhatsAppText(booking.customer_phone, text, booking.outlet)
+}
+
+// Pairing is restricted explicitly; the legacy role helper defaults missing roles to admin.
+async function requireWhatsAppManager(outlet?: string) {
+  const supabase = await createClient()
+  const { data: { user } } = await supabase.auth.getUser()
+  if (!user) throw new Error("Please sign in")
+  const { data, error } = await supabase.from("user_roles").select("role,outlet_access,is_active").eq("id", user.id).maybeSingle()
+  if (error || !data?.is_active || !["admin", "manager"].includes(data.role)) throw new Error("An active admin or manager account is required to manage WhatsApp")
+  if (outlet && data.outlet_access !== "all" && data.outlet_access !== outlet) throw new Error("You cannot manage this outlet")
+  return data
 }
 
 export async function getWhatsAppHubStatus(outlet?: string): Promise<{ configured: boolean; connected?: boolean; phoneNumber?: string | null }> {
+  await requireWhatsAppManager(outlet)
+  if (hostingerWhatsAppAvailable()) {
+    if (!outlet) return { configured: true, connected: false }
+    const state = hostingerSession(whatsappOutlet(outlet))
+    return { configured: true, connected: state.status === "PAIRED", phoneNumber: state.phoneNumber }
+  }
   if (!HUB_URL || !HUB_API_KEY) return { configured: false }
   try {
     const qs = outlet ? `?outlet=${encodeURIComponent(outlet)}` : ""
     const res = await fetch(`${HUB_URL}/internal/session${qs}`, {
       headers: { "x-api-key": HUB_API_KEY },
       cache: "no-store",
+      signal: AbortSignal.timeout(10000),
     })
     if (!res.ok) return { configured: true, connected: false }
     const data = await res.json()
@@ -225,11 +228,17 @@ export async function getWhatsAppHubStatus(outlet?: string): Promise<{ configure
 export async function getAllWhatsAppSessions(): Promise<
   Array<{ id: string; label: string; outlet: string | null; phoneNumber: string | null; status: string }>
 > {
+  const role = await requireWhatsAppManager()
+  if (hostingerWhatsAppAvailable()) return ["Surat", "Vadodara"].filter((outlet) => role.outlet_access === "all" || role.outlet_access === outlet).map((outlet) => {
+    const state = hostingerSession(whatsappOutlet(outlet))
+    return { id: outlet, label: outlet, outlet, phoneNumber: state.phoneNumber ?? null, status: state.status === "PAIRED" ? "CONNECTED" : state.status }
+  })
   if (!HUB_URL || !HUB_API_KEY) return []
   try {
     const res = await fetch(`${HUB_URL}/internal/sessions`, {
       headers: { "x-api-key": HUB_API_KEY },
       cache: "no-store",
+      signal: AbortSignal.timeout(10000),
     })
     if (!res.ok) return []
     const data = await res.json()
@@ -245,12 +254,17 @@ export async function getAllWhatsAppSessions(): Promise<
 // Pass outlet to pair that specific outlet's own number instead of the
 // shared default (e.g. "Vadodara", "Surat" - matches OUTLET_INFO above).
 export async function startWhatsAppPairing(outlet?: string): Promise<{ ok: boolean; error?: string }> {
+  try {
+    await requireWhatsAppManager(outlet)
+    if (hostingerWhatsAppAvailable()) { startHostingerPairing(whatsappOutlet(outlet)); return { ok: true } }
+  } catch (error) { return { ok: false, error: error instanceof Error ? error.message : "Cannot start WhatsApp" } }
   if (!HUB_URL || !HUB_API_KEY) return { ok: false, error: "WhatsApp hub not configured" }
   try {
     const res = await fetch(`${HUB_URL}/internal/session`, {
       method: "POST",
       headers: { "Content-Type": "application/json", "x-api-key": HUB_API_KEY },
       body: JSON.stringify(outlet ? { outlet } : {}),
+      signal: AbortSignal.timeout(15000),
     })
     if (!res.ok) return { ok: false, error: `Hub returned ${res.status}` }
     return { ok: true }
@@ -262,12 +276,20 @@ export async function startWhatsAppPairing(outlet?: string): Promise<{ ok: boole
 // Logs the paired WhatsApp number out of the hub (clears its saved auth),
 // so a different number can be paired via "Connect WhatsApp" afterward.
 export async function disconnectWhatsApp(outlet?: string): Promise<{ ok: boolean; error?: string }> {
+  try {
+    await requireWhatsAppManager(outlet)
+    if (hostingerWhatsAppAvailable()) {
+      const ok = await disconnectHostinger(whatsappOutlet(outlet))
+      return { ok, error: ok ? undefined : "Could not disconnect. Close any pairing dialog and try again." }
+    }
+  } catch (error) { return { ok: false, error: error instanceof Error ? error.message : "Cannot disconnect WhatsApp" } }
   if (!HUB_URL || !HUB_API_KEY) return { ok: false, error: "WhatsApp hub not configured" }
   try {
     const res = await fetch(`${HUB_URL}/internal/session/logout`, {
       method: "POST",
       headers: { "Content-Type": "application/json", "x-api-key": HUB_API_KEY },
       body: JSON.stringify(outlet ? { outlet } : {}),
+      signal: AbortSignal.timeout(15000),
     })
     if (!res.ok) return { ok: false, error: `Hub returned ${res.status}` }
     return { ok: true }
@@ -276,13 +298,21 @@ export async function disconnectWhatsApp(outlet?: string): Promise<{ ok: boolean
   }
 }
 
-export async function getWhatsAppQr(outlet?: string): Promise<{ status: string; qr: string | null; phoneNumber?: string | null }> {
+export async function getWhatsAppQr(outlet?: string): Promise<{ status: string; qr: string | null; phoneNumber?: string | null; error?: string }> {
+  try {
+    await requireWhatsAppManager(outlet)
+    if (hostingerWhatsAppAvailable()) {
+      const state = hostingerSession(whatsappOutlet(outlet))
+      return { ...state, status: state.status === "PAIRED" ? "CONNECTED" : state.status }
+    }
+  } catch (error) { return { status: "ERROR", qr: null, error: error instanceof Error ? error.message : "Cannot read WhatsApp QR" } }
   if (!HUB_URL || !HUB_API_KEY) return { status: "NOT_CONFIGURED", qr: null }
   try {
     const qs = outlet ? `?outlet=${encodeURIComponent(outlet)}` : ""
     const res = await fetch(`${HUB_URL}/internal/session/qr${qs}`, {
       headers: { "x-api-key": HUB_API_KEY },
       cache: "no-store",
+      signal: AbortSignal.timeout(10000),
     })
     if (!res.ok) return { status: "ERROR", qr: null }
     const data = await res.json()

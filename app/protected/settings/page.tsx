@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, useEffect, useCallback, Suspense } from "react"
+import { useState, useEffect, useCallback, useRef, Suspense } from "react"
 import { useSearchParams } from "next/navigation"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -63,6 +63,9 @@ function SettingsPageInner() {
   const [qrDialogOutlet, setQrDialogOutlet] = useState<string | null>(null)
   const [qrImage, setQrImage] = useState<string | null>(null)
   const [qrConnecting, setQrConnecting] = useState(false)
+  const [qrError, setQrError] = useState<string | null>(null)
+  const pairingAttempt = useRef(0)
+  useEffect(() => () => { pairingAttempt.current++ }, [])
   const [disconnectingWa, setDisconnectingWa] = useState<string | null>(null)
 
   // Users & roles
@@ -166,36 +169,40 @@ function SettingsPageInner() {
   // outlet: undefined pairs the shared default number (unchanged original
   // behavior); an outlet's city pairs that outlet's own separate number.
   const handleConnectWhatsApp = async (outlet?: string) => {
+    const attempt = ++pairingAttempt.current
     setQrDialogOutlet(outlet ?? "")
     setShowQrDialog(true)
     setQrConnecting(true)
     setQrImage(null)
-
-    const start = await startWhatsAppPairing(outlet)
-    if (!start.ok) {
-      toast.error(start.error || "Failed to start pairing")
-      setQrConnecting(false)
-      return
-    }
-
-    for (let i = 0; i < 40; i++) {
-      await new Promise((r) => setTimeout(r, 3000))
-      const res = await getWhatsAppQr(outlet)
-      if (res.status === "CONNECTED") {
-        toast.success(`WhatsApp connected: ${res.phoneNumber || ""}`)
-        setShowQrDialog(false)
-        setQrConnecting(false)
-        if (outlet) {
-          setOutletWaStatus((prev) => ({ ...prev, [outlet]: { connected: true, phoneNumber: res.phoneNumber ?? null } }))
-        } else {
-          setWaStatus(await getWhatsAppHubStatus())
+    setQrError(null)
+    try {
+      const start = await startWhatsAppPairing(outlet)
+      if (attempt !== pairingAttempt.current) return
+      if (!start.ok) throw new Error(start.error || "Failed to start pairing")
+      for (let i = 0; i < 34; i++) {
+        await new Promise((r) => setTimeout(r, 3000))
+        if (attempt !== pairingAttempt.current) return
+        const res = await getWhatsAppQr(outlet)
+        if (attempt !== pairingAttempt.current) return
+        if (res.status === "CONNECTED") {
+          toast.success(`WhatsApp paired: ${res.phoneNumber || ""}`)
+          setShowQrDialog(false)
+          if (outlet) setOutletWaStatus((prev) => ({ ...prev, [outlet]: { connected: true, phoneNumber: res.phoneNumber ?? null } }))
+          return
         }
-        return
+        if (["ERROR", "EXPIRED", "LOGGED_OUT", "NOT_CONFIGURED"].includes(res.status)) throw new Error(res.error || "WhatsApp is unavailable. Please try again.")
+        if (res.qr) setQrImage(res.qr)
       }
-      if (res.qr) setQrImage(res.qr)
+      throw new Error("QR pairing expired. Please try again.")
+    } catch (error) {
+      if (attempt !== pairingAttempt.current) return
+      const message = error instanceof Error ? error.message : "Could not start WhatsApp"
+      setQrError(message)
+      setQrImage(null)
+      toast.error(message)
+    } finally {
+      if (attempt === pairingAttempt.current) setQrConnecting(false)
     }
-    setQrConnecting(false)
-    toast.error("QR pairing timed out — try again")
   }
 
   const handleDisconnectWhatsApp = async (outlet?: string) => {
@@ -639,7 +646,7 @@ function SettingsPageInner() {
               <CardContent>
                 <div className="flex items-center gap-2 text-sm text-muted-foreground">
                   <Badge variant="secondary">Not configured</Badge>
-                  WHATSAPP_HUB_URL / WHATSAPP_HUB_API_KEY aren&apos;t set — messages are silently skipped.
+                  WhatsApp is unavailable. Ask your administrator to check the connection service.
                 </div>
               </CardContent>
             </Card>
@@ -667,9 +674,9 @@ function SettingsPageInner() {
                     {connected ? (
                       <div className="flex items-center justify-between gap-2 text-sm">
                         <div className="flex items-center gap-2">
-                          <Badge className="bg-emerald-500">Connected</Badge>
+                          <Badge className="bg-emerald-500">Paired</Badge>
                           <span className="text-muted-foreground">
-                            {phoneNumber || "Number"} is paired and sending{usingShared ? " (shared)" : ""}
+                            {phoneNumber || "Number"} is paired{usingShared ? " (shared)" : ""}. Connects when sending.
                           </span>
                         </div>
                         <div className="flex items-center gap-2">
@@ -704,14 +711,19 @@ function SettingsPageInner() {
             })
           )}
 
-          <Dialog open={showQrDialog} onOpenChange={(o) => { if (!o) setShowQrDialog(false) }}>
+          <Dialog open={showQrDialog} onOpenChange={(o) => { if (!o) { pairingAttempt.current++; setShowQrDialog(false); setQrConnecting(false) } }}>
             <DialogContent className="max-w-sm">
               <DialogHeader>
                 <DialogTitle>Scan to connect WhatsApp{qrDialogOutlet ? ` — ${qrDialogOutlet}` : ""}</DialogTitle>
                 <DialogDescription>Open WhatsApp → Settings → Linked Devices → Link a Device</DialogDescription>
               </DialogHeader>
               <div className="flex flex-col items-center justify-center py-4 min-h-[280px]">
-                {qrImage ? (
+                {qrError ? (
+                  <div className="space-y-3 text-center" role="alert">
+                    <p className="text-sm text-destructive">{qrError}</p>
+                    <Button onClick={() => handleConnectWhatsApp(qrDialogOutlet || undefined)}>Try again</Button>
+                  </div>
+                ) : qrImage ? (
                   // eslint-disable-next-line @next/next/no-img-element
                   <img src={qrImage} alt="WhatsApp QR code" className="w-64 h-64" />
                 ) : (
