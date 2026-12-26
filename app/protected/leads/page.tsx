@@ -1,5 +1,10 @@
 "use client"
 
+import { bookingMoments, foodOptions } from "@/lib/booking-form-options"
+import { preferenceLines, preferencesFrom, type Preferences } from "@/lib/reservation-fields"
+
+import { businessDate } from "@/lib/business-date"
+
 import { useState, useEffect } from "react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -67,13 +72,39 @@ const PIPELINE_STAGES = ["new", "contacted", "qualified", "converted", "lost"]
 const DEFAULT_BOOKING_REMINDER = "🕯️ Reminder: Please call us 15 minutes before your booking time for the candle-light setup/glow."
 
 const defaultAddForm = {
-  name: "", phone: "", email: "",
+  name: "", phone: "", email: "", partner: "", city: "", food: "", cake: "",
   occasion_type: "candlelight", preferred_date: "", preferred_time: "", package_name: "", outlet: "",
   lead_source: "instagram", enquiry_channel: "dm",
   notes: "",
 }
 
 // ─── Convert Dialog ─────────────────────────────────────────────────────────
+
+function ReservationPreferences({ value, change }: {
+  value: Preferences
+  change: (key: keyof Preferences, value: string) => void
+}) {
+  return (
+    <div className="grid grid-cols-2 gap-3">
+      <label className="grid gap-1.5">Partner name
+        <Input maxLength={100} value={value.partner} onChange={e => change("partner", e.target.value)} />
+      </label>
+      <label className="grid gap-1.5">Customer city
+        <Input maxLength={100} value={value.city} onChange={e => change("city", e.target.value)} />
+      </label>
+      <label className="grid gap-1.5">Food preference
+        <select className="h-9 rounded-md border bg-background px-2" value={value.food} onChange={e => change("food", e.target.value)}>
+          <option value="">Unspecified</option>
+          {value.food && !foodOptions.some(food => food === value.food) && <option>{value.food}</option>}
+          {foodOptions.map(food => <option key={food}>{food}</option>)}
+        </select>
+      </label>
+      <label className="grid gap-1.5">Cake
+        <Input maxLength={100} value={value.cake} onChange={e => change("cake", e.target.value)} />
+      </label>
+    </div>
+  )
+}
 
 function ConvertDialog({
   lead,
@@ -90,20 +121,23 @@ function ConvertDialog({
   const [saving, setSaving] = useState(false)
   const [done, setDone] = useState<{ booking_number: string; id: string } | null>(null)
   const initialOutlet = lead.outlet || (activeCity === "all" ? "Vadodara" : activeCity)
+  const requestedPackage = lead.package_name || lead.notes?.match(/^\s*\*?(?:selected )?package:\*?\s*(.+)$/im)?.[1].replace(/\s*\(Rs\..*$/, "")
+  const requestedTime = lead.preferred_time || lead.notes?.match(/^\s*\*?preferred time:\*?\s*(.+)$/im)?.[1]
   const matchedPackage = packages.find((pkg) => pkg.is_active && (!pkg.outlet || pkg.outlet === initialOutlet) &&
-    lead.package_name?.toLowerCase().replace(/ \(indoor\)$/, "") === pkg.name.toLowerCase().replace(/ \(indoor\)$/, ""))
+    requestedPackage?.toLowerCase().replace(/ \(indoor\)$/, "") === pkg.name.toLowerCase().replace(/ \(indoor\)$/, ""))
   const startKey = (label: string) => {
     const parts = label.match(/^\s*(\d{1,2})(?::(\d{2}))?\s*(AM|PM)/i)
     return parts ? `${parts[1]}:${parts[2] || "00"} ${parts[3].toUpperCase()}` : ""
   }
   const initialSlots = getWebsiteBookingSlots(initialOutlet, matchedPackage?.name)
-  const matchedSlot = initialSlots.find((slot) => startKey(slot.label) === startKey(lead.preferred_time || ""))
+  const matchedSlot = initialSlots.find((slot) => startKey(slot.label) === startKey(requestedTime || ""))
   const [form, setForm] = useState({
+    ...preferencesFrom(lead.notes),
     booking_date: lead.preferred_date || "",
     time_slot: matchedSlot?.label || "",
     outlet: initialOutlet,
     package_id: matchedPackage?.id || "",
-    num_people: "2",
+    num_people: String(lead.num_people || 2),
     base_amount: matchedPackage ? String(matchedPackage.base_price) : "",
     notes: DEFAULT_BOOKING_REMINDER,
   })
@@ -143,6 +177,7 @@ function ConvertDialog({
         num_people: parseInt(form.num_people) || 2,
         base_amount: parseFloat(form.base_amount) || 0,
         total_amount: parseFloat(form.base_amount) || 0,
+        special_request: preferenceLines(form) || undefined,
         notes: form.notes || undefined,
       })
       setDone({ booking_number: booking.booking_number, id: booking.id })
@@ -213,6 +248,7 @@ function ConvertDialog({
 
         <Separator />
 
+        <ReservationPreferences value={form} change={set} />
         {/* Booking Details */}
         <div className="space-y-4">
           <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">Booking Details</p>
@@ -223,7 +259,7 @@ function ConvertDialog({
               <Input
                 type="date"
                 value={form.booking_date}
-                min={new Date().toISOString().split("T")[0]}
+                min={businessDate()}
                 onChange={(e) => set("booking_date", e.target.value)}
               />
             </div>
@@ -256,6 +292,9 @@ function ConvertDialog({
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1.5">
               <Label>Package</Label>
+              {requestedPackage && !matchedPackage && !form.package_id && (
+                <p className="text-sm text-muted-foreground">Requested on website: {requestedPackage}. Select the confirmed package below.</p>
+              )}
               <Select value={form.package_id} onValueChange={changePackage}>
                 <SelectTrigger><SelectValue placeholder="No package" /></SelectTrigger>
                 <SelectContent>
@@ -335,7 +374,7 @@ function ConvertDialog({
 function leadDetailFields(lead: Lead) {
   const formNotes = new Map<string, string>()
   const notes = (lead.notes ?? "").split(/\r?\n/).filter((line) => {
-    const match = line.match(/^\s*\*?(partner name|city|preferred time|food preference|selected package|package|interested in):\*?\s*(.+)$/i)
+    const match = line.match(/^\s*\*?(partner name|city|preferred time|food preference|cake|selected package|package|interested in):\*?\s*(.+)$/i)
     if (!match) return true
     const [, label, value] = match
     formNotes.set(label.toLowerCase(), value.trim())
@@ -355,6 +394,7 @@ function leadDetailFields(lead: Lead) {
     })],
     ["Preferred Time", lead.preferred_time || formNotes.get("preferred time")],
     ["Food Preference", formNotes.get("food preference")],
+    ["Cake", formNotes.get("cake")],
     ["Package", lead.package_name || formNotes.get("selected package") || formNotes.get("package")],
     ["Interested In", formNotes.get("interested in")],
     ["Source", lead.lead_source],
@@ -477,7 +517,7 @@ export default function LeadsPage() {
         outlet: addForm.outlet || undefined,
         lead_source: addForm.lead_source,
         enquiry_channel: addForm.enquiry_channel,
-        notes: addForm.notes || undefined,
+        notes: [preferenceLines(addForm, true), addForm.notes].filter(Boolean).join("\n") || undefined,
       })
       toast.success("Lead added")
       setShowAddDialog(false)
@@ -594,6 +634,7 @@ export default function LeadsPage() {
                     <Input value={addForm.phone} onChange={(e) => setAddForm((f) => ({ ...f, phone: e.target.value }))} placeholder="+91 98765 43210" />
                   </div>
                 </div>
+                <ReservationPreferences value={addForm} change={(key, value) => setAddForm(f => ({ ...f, [key]: value }))} />
                 <div className="grid grid-cols-2 gap-3">
                   <div className="space-y-1.5">
                     <Label>Preferred Date</Label>
@@ -622,6 +663,9 @@ export default function LeadsPage() {
                         <SelectItem value="anniversary">💑 Anniversary</SelectItem>
                         <SelectItem value="proposal">💍 Proposal</SelectItem>
                         <SelectItem value="private_celebration">🎉 Private</SelectItem>
+                        {Object.entries(bookingMoments).filter(([key]) =>
+                          !["birthday", "anniversary", "other"].includes(key) && (key !== "valentines-week" || addForm.outlet === "Surat")
+                        ).map(([key, label]) => <SelectItem key={key} value={key}>{label}</SelectItem>)}
                         <SelectItem value="other">✨ Other</SelectItem>
                       </SelectContent>
                     </Select>

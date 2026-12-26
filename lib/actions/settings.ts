@@ -1,5 +1,8 @@
 "use server"
 
+import { requireActiveUser } from "@/lib/access"
+import { z } from "zod"
+
 import { createClient } from "@/lib/supabase/server"
 import { createAdminClient } from "@/lib/supabase/admin"
 import { revalidatePath } from "next/cache"
@@ -235,4 +238,32 @@ export async function updateBusinessSettings(updates: Partial<BusinessSettings>)
     .eq("id", 1)
   if (error) throw error
   revalidatePath("/protected/settings")
+}
+
+export async function bookingAlertStaff() {
+  await requireActiveUser(["admin"])
+  const admin = createAdminClient()
+  const { data, error } = await admin.from("staff")
+    .select("id,name,phone,outlet,booking_alert_staff(phone,outlet)").eq("is_active", true).order("name")
+  if (error) throw new Error("Could not load booking alert settings.")
+  return data.map(({ booking_alert_staff, ...staff }) => {
+    const saved = Array.isArray(booking_alert_staff) ? booking_alert_staff[0] : booking_alert_staff
+    return { ...staff, enabled: !!saved && saved.phone === staff.phone && saved.outlet === staff.outlet }
+  })
+}
+
+export async function setBookingAlertStaff(id: string, phone: string, outlet: string, enabled: boolean) {
+  await requireActiveUser(["admin"])
+  const admin = createAdminClient()
+  const staff_id = z.string().uuid().parse(id)
+  if (enabled) {
+    const { data } = await admin.from("staff").select("phone,outlet").eq("id", staff_id).eq("is_active", true).single()
+    if (!data || data.phone !== phone || data.outlet !== outlet || !/^(\+?91)?[6-9]\d{9}$/.test(phone.replace(/[\s().-]/g, ""))) {
+      throw new Error("Check this staff member’s mobile number and outlet before enabling alerts.")
+    }
+  }
+  const { error } = enabled
+    ? await admin.from("booking_alert_staff").upsert({ staff_id, phone, outlet })
+    : await admin.from("booking_alert_staff").delete().eq("staff_id", staff_id)
+  if (error) throw new Error("Could not save booking alerts.")
 }

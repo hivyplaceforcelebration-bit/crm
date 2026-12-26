@@ -21,6 +21,7 @@ import { toast } from "sonner"
 import {
   getOutlets, createOutlet, updateOutlet, toggleOutletActive,
   getUserRoles, createStaffUser, updateUserRole,
+  bookingAlertStaff, setBookingAlertStaff,
   getBusinessSettings, updateBusinessSettings,
   type Outlet, type UserRole, type BusinessSettings,
 } from "@/lib/actions/settings"
@@ -30,6 +31,47 @@ import { uploadMedia } from "@/lib/actions/media"
 
 const defaultOutletForm = { name: "", city: "", address: "", phone: "", email: "", capacity: 8, logo_url: "" }
 const defaultTemplateForm = { name: "", body: "", category: "transactional" }
+function BookingAlertRecipients() {
+  const [staff, setStaff] = useState<Awaited<ReturnType<typeof bookingAlertStaff>>>([])
+  const [status, setStatus] = useState("Loading staff…")
+  const [saving, setSaving] = useState(false)
+  useEffect(() => {
+    bookingAlertStaff().then(rows => {
+      setStaff(rows)
+      setStatus(rows.length ? "" : "Add active staff and mobile numbers to enable individual alerts.")
+    }).catch(() => setStatus("Staff settings unavailable. Check admin access and the booking alert migration."))
+  }, [])
+
+  return <Card>
+    <CardHeader>
+      <CardTitle className="text-base">Staff WhatsApp confirmations</CardTitle>
+      <CardDescription>Each outlet receives confirmed bookings on its WhatsApp number. Select additional staff to receive customer details for their outlet. Staff assigned to Both receive both outlets.</CardDescription>
+    </CardHeader>
+    <CardContent className="space-y-3">
+      {status && <p role="status" className="text-sm">{status}</p>}
+      {staff.map(person => (
+        <label key={person.id} className="flex items-center gap-3 text-sm">
+          <input type="checkbox" checked={person.enabled} disabled={saving || !person.phone}
+            onChange={async e => {
+              const enabled = e.target.checked
+              setSaving(true)
+              try {
+                await setBookingAlertStaff(person.id, person.phone, person.outlet, enabled)
+                setStaff(rows => rows.map(row => row.id === person.id ? { ...row, enabled } : row))
+                toast.success("Staff alerts updated")
+              } catch {
+                toast.error("Check the staff mobile number and outlet and try again.")
+              } finally {
+                setSaving(false)
+              }
+            }} />
+          {person.name} · {person.outlet} · {person.phone || "Mobile missing"}
+        </label>
+      ))}
+    </CardContent>
+  </Card>
+}
+
 const defaultUserForm = { email: "", password: "", name: "", role: "staff", outlet_access: "all" }
 const roleLabels: Record<string, string> = { admin: "Admin", manager: "Manager", agent: "Agent", staff: "Staff" }
 
@@ -635,6 +677,7 @@ function SettingsPageInner() {
 
         {/* Notifications */}
         <TabsContent value="notifications" className="mt-4 space-y-4">
+          <BookingAlertRecipients />
           {!waStatus?.configured ? (
             <Card>
               <CardHeader className="pb-3">

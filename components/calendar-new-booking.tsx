@@ -82,7 +82,7 @@ export function CalendarNewBooking({ outlet, onSaved }: { outlet: string; onSave
           <label className="grid gap-1.5">Moment
             <select className={selectClass} name="moment" defaultValue="" required>
               <option value="">Select moment</option>
-              {Object.entries(bookingMoments).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+              {Object.entries(bookingMoments).filter(([key]) => key !== "valentines-week" || outlet === "Surat").map(([value, label]) => <option key={value} value={value}>{label}</option>)}
             </select>
           </label>
           <label className="grid gap-1.5">Food preference
@@ -91,6 +91,11 @@ export function CalendarNewBooking({ outlet, onSaved }: { outlet: string; onSave
               {foodOptions.map((food) => <option key={food} value={food}>{food}</option>)}
             </select>
           </label>
+          <label className="grid gap-1.5">Guests
+            <Input key={packageId} name="guests" type="number" min={1} max={selectedPackage?.max_people || 2}
+              defaultValue={2} required />
+          </label>
+          <label className="grid gap-1.5">Cake (optional)<Input name="cake" maxLength={100} /></label>
           <label className="grid gap-1.5">Date<Input name="date" type="date" min={today} required /></label>
           <label className="grid gap-1.5">Preferred time
             <select key={packageId} className={selectClass} name="slot" defaultValue="" required>

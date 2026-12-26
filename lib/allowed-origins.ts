@@ -3,6 +3,8 @@
 export const ALLOWED_ORIGINS = [
   // CRM itself
   "https://crm.bookmymoment.in",
+  "https://crm.bookmymoment.com",
+  "https://crm.hivy.co.in",
 
   // ── FRIENDS FACTORY (Vadodara) ──────────────────────────────────────────
   "https://friendsfactorycafe.com",
@@ -41,7 +43,7 @@ export const ALLOWED_ORIGINS = [
 ];
 
 export function isOriginAllowed(origin: string | null): boolean {
-  return !!origin && ALLOWED_ORIGINS.some((o) => origin.startsWith(o));
+  return !!origin && ALLOWED_ORIGINS.includes(origin);
 }
 
 export function corsHeaders(origin: string | null) {

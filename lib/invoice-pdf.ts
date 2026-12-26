@@ -132,20 +132,16 @@ export function renderInvoicePdf(invoice: Invoice, booking: Booking | null, outl
     draw(amount(value), right - 108, y, 96, { right: true, bold: label === "Total" })
   })
 
-  document.roundedRect(left, 536, width, 42, 6).fill(tint)
-  draw("Balance due", left + 13, 551, 220, { bold: true, color: ink })
-  draw(amount(Math.max(0, invoice.total_amount - invoice.amount_paid)), right - 145, 547, 132, { right: true, bold: true, size: 15, color: ink, height: 24 })
-
-  draw("TERMS & NOTES", left, 606, width, { bold: true, color: ink, size: 9 })
+  draw("TERMS & NOTES", left, 548, width, { bold: true, color: ink, size: 9 })
   const retention = invoice.payment_status === "paid"
     ? "Please retain this invoice as proof of payment."
     : "Please retain this invoice for your records."
   const terms = [...invoiceTerms, retention]
   terms.forEach((term, index) => {
-    draw(`•  ${term}`, left, 625 + index * 15, width, { color: muted, size: 9 })
+    draw(`•  ${term}`, left, 567 + index * 15, width, { color: muted, size: 9 })
   })
   if (invoice.notes) {
-    draw(invoice.notes, left, 690, width, { color: muted, size: 9, height: 60 })
+    draw(invoice.notes, left, 632, width, { color: muted, size: 9, height: 60 })
   }
   line(765)
   draw(`Thank you for celebrating with ${title}.`, left, 780, width, { color: muted, size: 9 })

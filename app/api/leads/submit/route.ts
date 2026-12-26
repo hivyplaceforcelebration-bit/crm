@@ -1,3 +1,5 @@
+import { preferenceLines } from "@/lib/reservation-fields"
+import { leadInput } from "@/lib/contact-validation"
 import { createClient } from "@supabase/supabase-js"
 import { NextRequest, NextResponse } from "next/server"
 import { isOriginAllowed, corsHeaders } from "@/lib/allowed-origins"
@@ -47,15 +49,16 @@ export async function POST(request: NextRequest) {
   }
 
   try {
-    const body = await request.json()
-    const { name, phone, occasion_type, preferred_date, outlet, lead_source, enquiry_channel, notes, email, budget_range, source_domain } = body
-
-    if (!name || !phone) {
-      return NextResponse.json(
-        { error: "name and phone are required" },
-        { status: 400, headers: corsHeaders(origin) }
-      )
-    }
+    const text = await request.text()
+    if (text.length > 32000) return NextResponse.json({ error: "Form is too large" }, { status: 413, headers: corsHeaders(origin) })
+    let body: unknown
+    try { body = JSON.parse(text) } catch { return NextResponse.json({ error: "Invalid form" }, { status: 400, headers: corsHeaders(origin) }) }
+    const parsed = leadInput.safeParse(body)
+    if (!parsed.success) return NextResponse.json({ error: parsed.error.issues[0]?.message || "Check the form" }, { status: 400, headers: corsHeaders(origin) })
+    const { name, phone, occasion_type, preferred_date, outlet, lead_source, enquiry_channel, preferred_time, package_name, email, budget_range } = parsed.data
+    const { partner, city, food } = parsed.data
+    const notes = [preferenceLines({ partner, city, food }, true), parsed.data.notes].filter(Boolean).join("\n")
+    const source_domain = origin ? new URL(origin).hostname : null
 
     // Use service role key so this bypasses RLS (no user session from website)
     const supabase = createClient(
@@ -65,14 +68,23 @@ export async function POST(request: NextRequest) {
 
     // Duplicate detection: skip re-insert if same phone submitted in last 24h
     const since24h = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString()
-    const { data: existing } = await supabase
+    let duplicates = supabase
       .from("leads")
       .select("id, created_at")
       .eq("phone", phone)
       .gte("created_at", since24h)
+    if (outlet) duplicates = duplicates.eq("outlet", outlet)
+    if (partner || city || food) {
+      duplicates = duplicates.eq("name", name).eq("notes", notes).eq("occasion_type", occasion_type)
+      for (const [key, value] of Object.entries({ preferred_date, preferred_time, package_name })) {
+        duplicates = value ? duplicates.eq(key, value) : duplicates.is(key, null)
+      }
+    }
+    const { data: existing, error: duplicateError } = await duplicates
       .limit(1)
-      .single()
+      .maybeSingle()
 
+    if (duplicateError) throw duplicateError
     if (existing) {
       return NextResponse.json(
         { success: true, id: existing.id, duplicate: true },
@@ -88,6 +100,8 @@ export async function POST(request: NextRequest) {
         email: email || null,
         occasion_type: occasion_type || "other",
         preferred_date: preferred_date || null,
+        preferred_time: preferred_time || null,
+        package_name: package_name || null,
         outlet: outlet || null,
         status: "new",
         lead_source: lead_source || "website",

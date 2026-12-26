@@ -40,7 +40,7 @@ function syncCrmBookings() {
     }
 
     for (const { booking, startTime, endTime } of planned) {
-      const title = `CRM booking ${booking.booking_number} · ${booking.outlet}`
+      const title = `BOOKING CONFIRMED · ${booking.booking_number} · ${booking.outlet}`
       let event = existing.get(booking.id)
       if (event) {
         if (event.getTitle() !== title) event.setTitle(title)

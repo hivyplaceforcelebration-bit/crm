@@ -1,13 +1,13 @@
 "use server"
 
+import { leadInput } from "@/lib/contact-validation"
 import { after } from "next/server"
 import { triggerGoogleCalendarSync } from "@/lib/trigger-google-calendar"
 
 import { createClient } from "@/lib/supabase/server"
 import { revalidatePath } from "next/cache"
-import { sendBookingConfirmation, sendTeamBookingAlert } from "@/lib/actions/whatsapp"
+import { sendBookingNotifications } from "@/lib/whatsapp-messages"
 import { deliverBookingInvoice } from "@/lib/booking-invoice"
-import { OCCASION_LABELS } from "@/lib/occasion-labels"
 
 export type Lead = {
   id: string
@@ -85,10 +85,11 @@ export async function createLead(lead: {
   budget_range?: string
   notes?: string
 }) {
+  const parsed = leadInput.parse(lead)
   const supabase = await createClient()
   const { data, error } = await supabase
     .from("leads")
-    .insert({ ...lead, status: lead.status || "new" })
+    .insert(parsed)
     .select()
     .single()
 
@@ -142,6 +143,7 @@ export async function convertLeadToBooking(
     base_amount: number
     total_amount: number
     notes?: string
+    special_request?: string
   }
 ) {
   const supabase = await createClient()
@@ -199,29 +201,14 @@ export async function convertLeadToBooking(
     .eq("id", leadId)
 
   // Best-effort - a failed WhatsApp send must never fail the conversion.
-  const waPayload = {
-    customer_name: booking.customer_name,
-    customer_phone: booking.customer_phone,
-    outlet: booking.outlet,
-    booking_date: booking.booking_date,
-    time_slot: booking.time_slot,
-    package_name: booking.package_name,
-    occasion: OCCASION_LABELS[booking.experience_type] || booking.experience_type,
-    total_amount: booking.total_amount,
-  }
   after(async () => {
-    await triggerGoogleCalendarSync()
-    const results = await Promise.allSettled([
-      sendBookingConfirmation(waPayload),
-      sendTeamBookingAlert(waPayload),
-    ])
+    const calendar = triggerGoogleCalendarSync()
+    await sendBookingNotifications(newBooking)
     const [invoice] = await Promise.allSettled([deliverBookingInvoice(supabase, newBooking.id)])
     if (invoice.status === "rejected" || !invoice.value) {
       console.error("Converted booking saved but invoice delivery failed", newBooking.id)
     }
-    for (const result of results) {
-      if (result.status === "rejected") console.error("Booking conversion follow-up failed", result.reason)
-    }
+    await calendar
   })
 
   revalidatePath("/protected/leads")
@@ -253,6 +240,7 @@ export async function getLeadStats(outlet?: string) {
     countFor("lost"),
   ])
 
+  for (const result of [total, newC, contacted, qualified, converted, lost]) if (result.error) throw result.error
   return {
     total: total.count || 0,
     new: newC.count || 0,

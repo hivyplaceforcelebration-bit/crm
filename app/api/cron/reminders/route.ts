@@ -3,7 +3,7 @@ import { homedir } from "node:os"
 import { join } from "node:path"
 import { NextRequest, NextResponse } from "next/server"
 import { createAdminClient } from "@/lib/supabase/admin"
-import { sendBookingReminder, sendReviewRequest } from "@/lib/actions/whatsapp"
+import { sendBookingReminder, sendReviewRequest } from "@/lib/whatsapp-messages"
 import { bookingMessageTimes } from "@/lib/booking-message-schedule"
 
 export async function GET(req: NextRequest) {

@@ -3,14 +3,12 @@
 import { after } from "next/server"
 import { bookingInterval } from "@/lib/booking-message-schedule"
 import { getWebsiteBookingSlots } from "@/lib/booking-periods"
-import { bookingMoments } from "@/lib/booking-form-options"
-import { OCCASION_LABELS } from "@/lib/occasion-labels"
 import { triggerGoogleCalendarSync } from "@/lib/trigger-google-calendar"
 
 
 import { createClient } from "@/lib/supabase/server"
 import { revalidatePath } from "next/cache"
-import { sendBookingConfirmation, sendTeamBookingAlert } from "@/lib/actions/whatsapp"
+import { sendBookingNotifications } from "@/lib/whatsapp-messages"
 
 export type Booking = {
   id: string
@@ -166,12 +164,9 @@ export async function updatePaymentStatus(id: string, payment_status: string, am
 
   if (firstFullPayment && previous.status !== "completed") {
     after(async () => {
-      await triggerGoogleCalendarSync()
-      const payload = { ...previous, occasion: OCCASION_LABELS[previous.experience_type] || bookingMoments[previous.experience_type as keyof typeof bookingMoments] || previous.experience_type }
-      const delivery = await Promise.allSettled([sendBookingConfirmation(payload), sendTeamBookingAlert(payload)])
-      if (delivery.some((result) => result.status === "rejected" || !result.value)) {
-        console.error("Booking confirmed but a WhatsApp notification failed", id)
-      }
+      const calendar = triggerGoogleCalendarSync()
+      await sendBookingNotifications({ ...previous, ...updates })
+      await calendar
     })
   }
   revalidatePath("/protected/dashboard")

@@ -8,5 +8,6 @@ export const bookingMoments = {
   surprise: "Surprise Date",
   "pre-wedding-shoot": "Pre-Wedding Shoot",
   "baby-moments": "Baby Moments (Pregnancy Announcement)",
+  "valentines-week": "Valentine’s Week",
   other: "Other Special Occasion",
 }

@@ -35,7 +35,6 @@ export function InvoicePrintView({
   outlet: Outlet | null
   booking: Booking | null
 }) {
-  const balance = (invoice.total_amount || 0) - (invoice.amount_paid || 0)
   const cfg = statusConfig[invoice.payment_status] || statusConfig.pending
   const StatusIcon = cfg.icon
   const outletName = outlet?.name || invoice.outlet || "—"
@@ -180,10 +179,6 @@ export function InvoicePrintView({
                 <div className="flex justify-between text-sm text-emerald-600">
                   <span>Amount Paid</span>
                   <span className="tabular-nums">₹{(invoice.amount_paid || 0).toLocaleString()}</span>
-                </div>
-                <div className={`flex justify-between font-semibold ${balance > 0 ? "text-red-600" : ""}`}>
-                  <span>Balance Due</span>
-                  <span className="tabular-nums">₹{balance.toLocaleString()}</span>
                 </div>
               </div>
             </div>
