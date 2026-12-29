@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server"
-import { confirmation, calendarTemplate } from "@/lib/booking-confirmation"
+import { customerConfirmation } from "@/lib/booking-confirmation"
 import { createAdminClient } from "@/lib/supabase/admin"
 
 export async function GET(request: NextRequest) {
@@ -30,7 +30,7 @@ export async function GET(request: NextRequest) {
     booking_date: booking.booking_date,
     time_slot: booking.time_slot,
     outlet: booking.outlet,
-    description: confirmation(booking, calendarTemplate),
+    description: customerConfirmation(booking),
   }))
   return NextResponse.json({ bookings }, { headers: { "Cache-Control": "no-store" } })
 }

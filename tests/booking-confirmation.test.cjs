@@ -157,7 +157,7 @@ async function exercise(outlet, food, legacy = false, failCustomer = false, lead
   const get = token => api.GET(new Request("http://localhost/", {headers:{authorization:"Bearer " + token}}))
   assert.equal((await get("bad")).status,401)
   const {bookings} = await (await get("test")).json()
-  verify(bookings[0].description, outlet, food)
+  assert.equal(bookings[0].description, sent.find(m => m.phone === form.phone).text)
   assert.equal(bookings[0].customer_phone,undefined)
   // A repeat sync should update the same event, with no invitations.
   const events = []
@@ -189,6 +189,7 @@ async function exercise(outlet, food, legacy = false, failCustomer = false, lead
   assert.equal(events[0].visibility,"private")
   assert.match(events[0].title,/BOOKING CONFIRMED/)
   assert.equal(events[0].description,bookings[0].description)
+  assert.equal(events[0].description,sent.find(m => m.phone === form.phone).text)
   assert.equal(events[0].start.toISOString(),"2030-12-21T13:30:00.000Z")
   return {sent,bookings,events}
 }
