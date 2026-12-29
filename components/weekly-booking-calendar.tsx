@@ -1,7 +1,7 @@
 "use client"
 
 import { useState, useEffect, useCallback } from "react"
-import { CalendarNewBooking } from "@/components/calendar-new-booking"
+import { CalendarNewBooking, type CalendarBookingSelection } from "@/components/calendar-new-booking"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
@@ -75,6 +75,7 @@ export default function BookingCalendar({
   const [selected, setSelected] = useState<Booking | null>(null)
   const [selectedPeriod, setSelectedPeriod] = useState<{ date: string; label: string; period: BookingPeriod } | null>(null)
 
+  const [bookingSelection, setBookingSelection] = useState<CalendarBookingSelection | null>(null)
   const weekDates = getWeekDates(anchor)
   const today     = formatDateKey(new Date())
 
@@ -135,7 +136,8 @@ export default function BookingCalendar({
           <Button variant="outline" size="icon" aria-label="Refresh booking calendar" onClick={refresh} disabled={loading}>
             <RefreshCw className={cn("h-4 w-4", loading && "animate-spin")} />
           </Button>
-          <CalendarNewBooking key={outlet} outlet={outlet} onSaved={refresh} />
+          <CalendarNewBooking key={outlet} outlet={outlet} onSaved={refresh}
+            selection={bookingSelection} onSelectionClear={() => setBookingSelection(null)} />
         </div>
       </div>
 
@@ -307,9 +309,21 @@ export default function BookingCalendar({
           <div className="space-y-2">
             <p className="text-xs font-semibold text-muted-foreground">Scheduled slots</p>
             {periodSlots.map((slot) => (
-              <div key={slot.label} className="rounded-lg bg-muted/50 px-3 py-2 text-sm">
-                {slot.label}{slot.area && <span className="ml-1 text-xs text-muted-foreground"> · {slot.area}</span>}
-              </div>
+              <Button
+                key={slot.label}
+                type="button"
+                variant="outline"
+                disabled={!selectedPeriod || selectedPeriod.date < today}
+                className="h-auto w-full justify-between gap-2 whitespace-normal px-3 py-2 text-left"
+                onClick={() => {
+                  if (!selectedPeriod) return
+                  setBookingSelection({ date: selectedPeriod.date, slot: slot.label })
+                  setSelectedPeriod(null)
+                }}
+              >
+                <span>{slot.label}{slot.area && <span className="ml-1 text-xs text-muted-foreground"> · {slot.area}</span>}</span>
+                <span className="flex shrink-0 items-center gap-1 text-primary text-xs">New booking <ChevronRight className="size-4" /></span>
+              </Button>
             ))}
           </div>
         </DialogContent>

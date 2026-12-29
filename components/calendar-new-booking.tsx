@@ -10,14 +10,36 @@ import { getWebsiteBookingSlots } from "@/lib/booking-periods"
 import { bookingMoments, foodOptions } from "@/lib/booking-form-options"
 import { toast } from "sonner"
 
-export function CalendarNewBooking({ outlet, onSaved }: { outlet: string; onSaved: () => void }) {
-  const [open, setOpen] = useState(false)
+export type CalendarBookingSelection = { date: string; slot: string }
+
+export function CalendarNewBooking({
+  outlet, onSaved, selection, onSelectionClear,
+}: {
+  outlet: string
+  onSaved: () => void
+  selection?: CalendarBookingSelection | null
+  onSelectionClear?: () => void
+}) {
+  const [manualOpen, setManualOpen] = useState(false)
+  const [chosenSlot, setChosenSlot] = useState<string | null>(null)
+  const open = manualOpen || !!selection
+  function setOpen(next: boolean) {
+    setManualOpen(next)
+    if (!next) {
+      setChosenSlot(null)
+      setPackageId("")
+      setError("")
+      onSelectionClear?.()
+    }
+  }
   const [packages, setPackages] = useState<Package[]>([])
   const [packageId, setPackageId] = useState("")
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState("")
   const selectedPackage = packages.find((pkg) => pkg.id === packageId)
   const slots = getWebsiteBookingSlots(outlet, selectedPackage?.name)
+  const preferredSlot = chosenSlot ?? selection?.slot ?? ""
+  const validSlot = slots.some((slot) => slot.label === preferredSlot) ? preferredSlot : ""
   const selectClass = "h-10 w-full rounded-xl border border-input bg-card px-3"
   const today = new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Kolkata" }).format(new Date())
 
@@ -96,12 +118,13 @@ export function CalendarNewBooking({ outlet, onSaved }: { outlet: string; onSave
               defaultValue={2} required />
           </label>
           <label className="grid gap-1.5">Cake (optional)<Input name="cake" maxLength={100} /></label>
-          <label className="grid gap-1.5">Date<Input name="date" type="date" min={today} required /></label>
+          <label className="grid gap-1.5">Date<Input name="date" type="date" min={today} defaultValue={selection?.date ?? ""} required /></label>
           <label className="grid gap-1.5">Preferred time
-            <select key={packageId} className={selectClass} name="slot" defaultValue="" required>
+            <select className={selectClass} name="slot" value={validSlot} onChange={(e) => setChosenSlot(e.target.value)} required>
               <option value="">Select time</option>
               {slots.map((slot) => <option key={slot.label} value={slot.label}>{slot.label}{slot.area ? ` · ${slot.area}` : ""}</option>)}
             </select>
+            {preferredSlot && !validSlot && <span className="text-xs text-muted-foreground">Choose an available time for this package.</span>}
           </label>
           {error && <p role="alert" className="text-destructive sm:col-span-2">{error}</p>}
           <div className="flex justify-end gap-2 border-t pt-3 sm:col-span-2">
