@@ -231,10 +231,11 @@ export default function BookingCalendar({
                 {weekDates.map((date) => {
                   const dateKey = formatDateKey(date)
                   const weekday = date.toLocaleDateString("en-IN", { weekday: "short" })
+                  const isPast = dateKey < today
                   const label = date.toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "short" })
                   return (
                     <div key={dateKey} className="contents">
-                      <div className={cn("rounded-lg py-1 text-center", dateKey === today ? "bg-primary text-primary-foreground" : "bg-muted")}>
+                      <div className={cn("rounded-lg py-1 text-center", dateKey === today ? "bg-primary text-primary-foreground" : isPast ? "bg-muted/60 text-muted-foreground" : "bg-muted")}>
                         <span className="block text-[11px]">{weekday}</span>
                         <span className="block text-sm font-bold">{date.getDate()}</span>
                       </div>
@@ -244,11 +245,11 @@ export default function BookingCalendar({
                           <button
                             key={name}
                             type="button"
-                            className={cn("min-h-11 min-w-0 rounded-lg px-1 text-center text-xs font-semibold transition-colors", count ? "bg-accent text-accent-foreground hover:bg-accent/70" : "bg-emerald-50 text-emerald-900 hover:bg-emerald-100")}
-                            aria-label={`${label}, ${name}, ${count === 0 ? "no bookings" : `${count} booked`}. View slots`}
+                            className={cn("min-h-11 min-w-0 rounded-lg px-1 text-center text-xs font-semibold transition-colors", isPast ? "bg-muted/60 text-muted-foreground hover:bg-muted" : count ? "bg-accent text-accent-foreground hover:bg-accent/70" : "bg-emerald-50 text-emerald-900 hover:bg-emerald-100")}
+                            aria-label={`${label}, ${name}, ${count === 0 ? "no bookings" : `${count} booked`}. ${isPast ? "Past date. " : ""}View slots`}
                             onClick={() => setSelectedPeriod({ date: dateKey, label, period: name })}
                           >
-                            {count ? `${count} booked` : "Open"}
+                            {count ? `${count} booked` : isPast ? "Past" : "Open"}
                           </button>
                         )
                       })}
@@ -308,6 +309,7 @@ export default function BookingCalendar({
           )}
           <div className="space-y-2">
             <p className="text-xs font-semibold text-muted-foreground">Scheduled slots</p>
+            {selectedPeriod && selectedPeriod.date < today && <p className="text-xs text-muted-foreground">Past date. Existing bookings can be viewed, but new bookings are unavailable.</p>}
             {periodSlots.map((slot) => (
               <Button
                 key={slot.label}
@@ -322,7 +324,7 @@ export default function BookingCalendar({
                 }}
               >
                 <span>{slot.label}{slot.area && <span className="ml-1 text-xs text-muted-foreground"> · {slot.area}</span>}</span>
-                <span className="flex shrink-0 items-center gap-1 text-primary text-xs">New booking <ChevronRight className="size-4" /></span>
+                <span className="flex shrink-0 items-center gap-1 text-primary text-xs">{selectedPeriod && selectedPeriod.date < today ? "Past slot" : <>New booking <ChevronRight className="size-4" /></>}</span>
               </Button>
             ))}
           </div>

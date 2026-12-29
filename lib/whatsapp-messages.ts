@@ -1,5 +1,5 @@
 import "server-only"
-import { confirmation, OUTLET_INFO, type ConfirmedBooking } from "@/lib/booking-confirmation"
+import { confirmation, customerConfirmation, OUTLET_INFO, type ConfirmedBooking } from "@/lib/booking-confirmation"
 import { createAdminClient } from "@/lib/supabase/admin"
 
 // Hostinger uses bounded per-outlet pairing/sending operations with private
@@ -12,7 +12,7 @@ import { createClient } from "@/lib/supabase/server"
 const HUB_URL = process.env.WHATSAPP_HUB_URL
 const HUB_API_KEY = process.env.WHATSAPP_HUB_API_KEY
 
-// The customer/team confirmation messages are stored as real, editable rows
+// The team confirmation message is stored as a real, editable row
 // in message_templates (see migration 012) instead of hardcoded text, so
 // Settings > Templates can change what actually gets sent without a
 // redeploy. Falls back to a hardcoded body if the row is ever missing.
@@ -54,18 +54,6 @@ async function sendWhatsAppText(toPhone: string, text: string, outlet: string): 
   }
 }
 
-const customerTemplate = `BOOKING CONFIRMED — {outlet_name}
-
-Hi {customer_name},
-
-Your celebration at {outlet_name}, {outlet_city} is confirmed!
-
-{booking_details}
-
-Reminder: Please call us 15 minutes before your booking time for the candle-light setup.
-
-We look forward to celebrating with you!`
-
 const teamTemplate = `BOOKING CONFIRMED — {outlet_name}, {outlet_city}
 
 {booking_details}
@@ -106,20 +94,19 @@ async function teamRecipients(booking: ConfirmedBooking) {
 // The Hostinger sender locks a session per outlet. Finish each attempt
 // before starting another and always try staff even if the customer fails.
 export async function sendBookingNotifications(booking: ConfirmedBooking) {
-  const customer = await getTemplateBody("Booking Confirmation - Customer", customerTemplate)
   const team = await getTemplateBody("Booking Confirmation - Team", teamTemplate)
-  async function send(to: string, template: string, recipient: string) {
+  async function send(to: string, text: string, recipient: string) {
     try {
-      if (await sendWhatsAppText(to, confirmation(booking, template), booking.outlet)) return
+      if (await sendWhatsAppText(to, text, booking.outlet)) return
     } catch {
       // Avoid putting customer details into logs.
     }
     console.error("Booking WhatsApp failed", booking.booking_number, recipient)
   }
-  await send(booking.customer_phone, customer, "customer")
+  await send(booking.customer_phone, customerConfirmation(booking), "customer")
   const phones = await teamRecipients(booking)
   if (!phones.length) console.error("No team recipient", booking.booking_number)
-  for (const phone of phones) await send(phone, team, "team")
+  for (const phone of phones) await send(phone, confirmation(booking, team), "team")
 }
 
 export async function sendBookingReminder(booking: {

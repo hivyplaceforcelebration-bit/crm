@@ -25,7 +25,7 @@ function load(file, mocks = {}) {
 }
 
 const { preferenceLines, preferencesFrom } = load("lib/reservation-fields.ts")
-const { confirmation, OUTLET_INFO, calendarTemplate } = load("lib/booking-confirmation.ts")
+const { confirmation, customerConfirmation, OUTLET_INFO, calendarTemplate } = load("lib/booking-confirmation.ts")
 const { foodOptions } = load("lib/booking-form-options.ts")
 const { getWebsiteBookingSlots } = load("lib/booking-periods.ts")
 const fixture = {
@@ -144,7 +144,13 @@ async function exercise(outlet, food, legacy = false, failCustomer = false, lead
   assert.deepEqual(sent.map(m => m.phone), [form.phone, OUTLET_INFO[outlet].teamPhone, teamPhone])
   for (const m of sent) {
     assert.equal(m.city, outlet)
-    verify(m.text, outlet, food)
+    if (m.phone === form.phone) {
+      assert.match(m.text, /^🎉 Congratulations! 🎉/)
+      for (const detail of ["Booking Details", "Date: 21 December 2030", "Client Name: Demo Guest and Demo Partner",
+        "Package: ₹5,700 (Demo Setup)", "Time: 7:00 PM - 10:00 PM", "Cake: Chocolate", "Occasion: Birthday",
+        "Food: " + food, "Phone: 9000000000", "Reminder: Please call 15 minutes before"]) assert.ok(m.text.includes(detail), detail)
+      assert.doesNotMatch(m.text, /Internal only|Customer City:|Guests:|Amount paid:|Booking reference:|TEST-001|\{\w+\}/)
+    } else verify(m.text, outlet, food)
   }
   assert.equal(booking.num_people,2)
   const api = load("app/api/cron/calendar-bookings/route.ts", mocks)
@@ -202,4 +208,12 @@ test("website lead fields survive conversion without forwarding private notes", 
     verify(confirmation(booking,calendarTemplate),booking.outlet,food)
   }
   assert.doesNotMatch(confirmation({...fixture,outlet:"Vadodara"},calendarTemplate), /Food Preference:|Partner Name:|Cake:/)
+})
+
+
+test("compact confirmation includes only explicit customer note and never internal notes", () => {
+  const text = customerConfirmation({...fixture, outlet:"Surat", special_request:"Partner: Demo Partner\nFood preference: Regular\nCustomer note: Bringing a child\nInternal only"})
+  assert.match(text, /Note: Bringing a child/)
+  assert.doesNotMatch(text, /Internal only|Booking reference:|Customer City:|Guests:|Amount paid:/)
+  assert.match(text, /Cake: Not specified/)
 })

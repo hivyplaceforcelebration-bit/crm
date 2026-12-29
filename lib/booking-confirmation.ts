@@ -79,6 +79,42 @@ export function confirmation(booking: ConfirmedBooking, template: string) {
     .replace(/\n{3,}/g, "\n\n").trim()
 }
 
+
+// Customer-facing booking confirmation uses a compact, allowlisted format.
+// Internal notes, city, booking reference, and other staff fields stay out of it.
+export function customerConfirmation(booking: ConfirmedBooking) {
+  const prefs = preferencesFrom(booking.special_request)
+  const moment = booking.experience_type
+  const date = new Date(booking.booking_date + "T12:00:00+05:30").toLocaleDateString("en-IN", {
+    day: "numeric", month: "long", year: "numeric", timeZone: "Asia/Kolkata",
+  })
+  const clientNames = [booking.customer_name, prefs.partner].filter(Boolean).join(" and ")
+  const packageAmount = booking.total_amount > 0 ? "₹" + Number(booking.total_amount).toLocaleString("en-IN") : ""
+  const packageSummary = packageAmount && booking.package_name
+    ? `${packageAmount} (${booking.package_name})`
+    : packageAmount || booking.package_name || "Not specified"
+  const occasion = bookingMoments[moment as keyof typeof bookingMoments] || OCCASION_LABELS[moment] || moment
+  const customerNote = (booking.special_request || "").match(/^\s*Customer note:\s*([^\r\n]+)$/im)?.[1]?.trim()
+
+  return [
+    "🎉 Congratulations! 🎉",
+    "You have successfully confirmed your booking.",
+    "Booking Details",
+    "",
+    `Date: ${date}`,
+    `Client Name: ${clientNames}`,
+    `Package: ${packageSummary}`,
+    `Time: ${booking.time_slot}`,
+    `Cake: ${prefs.cake || "Not specified"}`,
+    `Occasion: ${occasion}`,
+    `Food: ${prefs.food || "Not specified"}`,
+    `Phone: ${booking.customer_phone}`,
+    ...(customerNote ? ["", `Note: ${customerNote}`] : []),
+    "",
+    "Reminder: Please call 15 minutes before for candle glow setup.",
+  ].join("\n")
+}
+
 export const calendarTemplate = `BOOKING CONFIRMED — {outlet_name}, {outlet_city}
 
 {booking_details}
