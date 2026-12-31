@@ -19,6 +19,7 @@ const bookingForm = z.object({
   moment: z.string().refine((value) => Object.hasOwn(bookingMoments, value)),
   food: z.enum(foodOptions),
   cake: z.string().trim().max(100).optional(),
+  customerNote: z.string().trim().max(300).optional(),
   guests: z.coerce.number().int().positive().optional(),
   date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
   slot: z.string().min(1).max(60),
@@ -65,14 +66,17 @@ export async function POST(request: Request) {
     amount_paid: pkg.base_price,
     base_amount: pkg.base_price,
     total_amount: pkg.base_price,
-    special_request: preferenceLines(form),
+    special_request: [preferenceLines(form), form.customerNote && "Customer note: " + form.customerNote.replace(/[\r\n]+/g, " ")].filter(Boolean).join("\n"),
   }).select().single()
   if (error) {
     console.error("Could not save confirmed booking", error.code)
     return NextResponse.json({ error: "Could not save the booking." }, { status: 500 })
   }
   after(async () => {
-    if (existingCustomer) await db.rpc("update_customer_stats", { p_customer_id: existingCustomer.id })
+    if (existingCustomer) {
+      try { await db.rpc("update_customer_stats", { p_customer_id: existingCustomer.id }) }
+      catch { console.error("Customer stats update failed", booking.booking_number) }
+    }
     const calendar = triggerGoogleCalendarSync()
     await sendBookingNotifications(booking)
     const [invoice] = await Promise.allSettled([deliverBookingInvoice(db, booking.id)])

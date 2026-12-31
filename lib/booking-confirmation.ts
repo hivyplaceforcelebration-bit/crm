@@ -97,21 +97,23 @@ export function customerConfirmation(booking: ConfirmedBooking) {
   const customerNote = (booking.special_request || "").match(/^\s*Customer note:\s*([^\r\n]+)$/im)?.[1]?.trim()
 
   return [
-    "🎉 Congratulations! 🎉",
-    "You have successfully confirmed your booking.",
-    "Booking Details",
+    `Hi ${booking.customer_name},`,
+    "",
+    `Your celebration booking at ${OUTLET_INFO[booking.outlet]?.name || booking.outlet}, ${booking.outlet} is CONFIRMED!`,
     "",
     `Date: ${date}`,
     `Client Name: ${clientNames}`,
     `Package: ${packageSummary}`,
+    `Occasion: ${occasion}`,
     `Time: ${booking.time_slot}`,
     `Cake: ${prefs.cake || "Not specified"}`,
-    `Occasion: ${occasion}`,
     `Food: ${prefs.food || "Not specified"}`,
     `Phone: ${booking.customer_phone}`,
     ...(customerNote ? ["", `Note: ${customerNote}`] : []),
     "",
-    "Reminder: Please call 15 minutes before for candle glow setup.",
+    "Reminder: Please call us 15 minutes before your booking time for the candle-light setup.",
+    "",
+    "We look forward to celebrating with you!",
   ].join("\n")
 }
 

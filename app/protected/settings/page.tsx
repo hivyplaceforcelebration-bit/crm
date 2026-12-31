@@ -26,7 +26,7 @@ import {
   type Outlet, type UserRole, type BusinessSettings,
 } from "@/lib/actions/settings"
 import { getTemplates, saveTemplate, deleteTemplate, type MessageTemplate } from "@/lib/actions/marketing"
-import { getWhatsAppHubStatus, getAllWhatsAppSessions, startWhatsAppPairing, getWhatsAppQr, disconnectWhatsApp } from "@/lib/actions/whatsapp"
+import { getWhatsAppHubStatus, getAllWhatsAppSessions, startWhatsAppPairing, getWhatsAppQr, disconnectWhatsApp, testWhatsAppConnection } from "@/lib/actions/whatsapp"
 import { uploadMedia } from "@/lib/actions/media"
 
 const defaultOutletForm = { name: "", city: "", address: "", phone: "", email: "", capacity: 8, logo_url: "" }
@@ -109,6 +109,7 @@ function SettingsPageInner() {
   const pairingAttempt = useRef(0)
   useEffect(() => () => { pairingAttempt.current++ }, [])
   const [disconnectingWa, setDisconnectingWa] = useState<string | null>(null)
+  const [testingWa, setTestingWa] = useState<string | null>(null)
 
   // Users & roles
   const [users, setUsers] = useState<UserRole[]>([])
@@ -262,6 +263,20 @@ function SettingsPageInner() {
       toast.error(res.error || "Failed to disconnect")
     }
     setDisconnectingWa(null)
+  }
+
+  const handleTestWhatsApp = async (outlet: string) => {
+    if (testingWa || !confirm("Send one clearly marked test to this outlet’s own paired WhatsApp number? No booking will be created.")) return
+    setTestingWa(outlet)
+    try {
+      const result = await testWhatsAppConnection(outlet)
+      if (result.ok) toast.success("Test accepted. Confirm it arrived in the paired number’s self-chat.")
+      else toast.error(result.error || "Test failed.")
+    } catch {
+      toast.error("Test failed. Check the connection.")
+    } finally {
+      setTestingWa(null)
+    }
   }
 
   // ── Templates ───────────────────────────────────────────────────────────────
@@ -723,6 +738,11 @@ function SettingsPageInner() {
                           </span>
                         </div>
                         <div className="flex items-center gap-2">
+                          {!usingShared && phoneNumber && (
+                            <Button size="sm" variant="outline" disabled={!!testingWa} onClick={() => handleTestWhatsApp(outlet.city)}>
+                              {testingWa === outlet.city ? "Testing…" : "Send self-test"}
+                            </Button>
+                          )}
                           {usingShared && (
                             <Button size="sm" variant="outline" onClick={() => handleConnectWhatsApp(outlet.city)}>
                               Use separate number

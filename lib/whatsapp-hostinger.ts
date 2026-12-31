@@ -58,9 +58,12 @@ function runWorker(mode: "send" | "disconnect", outlet: WhatsAppOutlet, payload:
     const child = spawn("/usr/bin/flock", ["-w", "5", join(root, folder(outlet), "send.mjs.lock"), nodePath, "--v8-pool-size=1", workerPath, mode, outlet], {
       stdio: ["pipe", "ignore", "ignore"], timeout: 40000, env: { ...process.env, UV_THREADPOOL_SIZE: "1" },
     })
-    child.on("error", () => resolveResult(false))
+    child.on("error", () => { console.error("WhatsApp worker start failed", mode, outlet); resolveResult(false) })
     child.stdin.on("error", () => resolveResult(false))
-    child.on("close", (code) => resolveResult(code === 0))
+    child.on("close", (code, signal) => {
+      if (code !== 0) console.error("WhatsApp worker failed", mode, outlet, code, signal)
+      resolveResult(code === 0)
+    })
     child.stdin.end(JSON.stringify(payload))
   })
 }

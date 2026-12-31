@@ -126,6 +126,7 @@ export function CalendarNewBooking({
             </select>
             {preferredSlot && !validSlot && <span className="text-xs text-muted-foreground">Choose an available time for this package.</span>}
           </label>
+          <label className="grid gap-1.5 sm:col-span-2">Customer note (optional; shared on WhatsApp and calendar)<Input name="customerNote" maxLength={300} /></label>
           {error && <p role="alert" className="text-destructive sm:col-span-2">{error}</p>}
           <div className="flex justify-end gap-2 border-t pt-3 sm:col-span-2">
             <Button type="button" variant="outline" onClick={() => setOpen(false)} disabled={saving}>Cancel</Button>

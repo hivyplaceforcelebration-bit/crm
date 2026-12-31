@@ -30,7 +30,7 @@ async function getTemplateBody(name: string, fallback: string): Promise<string> 
   }
 }
 
-async function sendWhatsAppText(toPhone: string, text: string, outlet: string): Promise<boolean> {
+export async function sendWhatsAppText(toPhone: string, text: string, outlet: string): Promise<boolean> {
   if (hostingerWhatsAppAvailable()) return sendFromHostinger(toPhone, text, undefined, outlet)
   if (!HUB_URL || !HUB_API_KEY) {
     console.warn("WhatsApp hub not configured (WHATSAPP_HUB_URL / WHATSAPP_HUB_API_KEY) - skipping send")
@@ -97,11 +97,14 @@ export async function sendBookingNotifications(booking: ConfirmedBooking) {
   const team = await getTemplateBody("Booking Confirmation - Team", teamTemplate)
   async function send(to: string, text: string, recipient: string) {
     try {
-      if (await sendWhatsAppText(to, text, booking.outlet)) return
+      if (await sendWhatsAppText(to, text, booking.outlet)) {
+        console.info("Booking WhatsApp accepted (delivery unverified)", booking.booking_number, booking.outlet, recipient)
+        return
+      }
     } catch {
       // Avoid putting customer details into logs.
     }
-    console.error("Booking WhatsApp failed", booking.booking_number, recipient)
+    console.error("Booking WhatsApp failed", booking.booking_number, booking.outlet, recipient)
   }
   await send(booking.customer_phone, customerConfirmation(booking), "customer")
   const phones = await teamRecipients(booking)

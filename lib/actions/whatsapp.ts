@@ -1,6 +1,8 @@
 "use server"
 import { hostingerWhatsAppAvailable, hostingerSession, startHostingerPairing, disconnectHostinger, whatsappOutlet } from "@/lib/whatsapp-hostinger"
 import { createClient } from "@/lib/supabase/server"
+import { sendWhatsAppText } from "@/lib/whatsapp-messages"
+import { customerConfirmation } from "@/lib/booking-confirmation"
 const HUB_URL = process.env.WHATSAPP_HUB_URL
 const HUB_API_KEY = process.env.WHATSAPP_HUB_API_KEY
 
@@ -139,5 +141,30 @@ export async function getWhatsAppQr(outlet?: string): Promise<{ status: string; 
     return { status: data.status, qr: data.qr ?? null, phoneNumber: data.phoneNumber ?? null }
   } catch {
     return { status: "ERROR", qr: null }
+  }
+}
+
+
+// A manager may test only the number already paired to their own outlet.
+// A synthetic message does not create a booking, invoice or calendar event.
+export async function testWhatsAppConnection(outlet: string): Promise<{ ok: boolean; error?: string }> {
+  try {
+    const city = whatsappOutlet(outlet)
+    await requireWhatsAppManager(city)
+    const state = await getWhatsAppHubStatus(city)
+    if (!state.connected || !state.phoneNumber) return { ok: false, error: "Pair this outlet's WhatsApp first." }
+    const phone = state.phoneNumber.replace(/\D/g, "")
+    if (!/^[1-9]\d{9,14}$/.test(phone)) return { ok: false, error: "The paired number is invalid." }
+    const message = "CRM CONNECTION TEST — NO BOOKING CREATED\n\n" + customerConfirmation({
+      booking_number: "TEST", customer_name: "Demo Guest", customer_phone: "Sample only",
+      outlet: city, booking_date: "2030-12-21", time_slot: "7:00 PM - 10:00 PM",
+      package_name: "Sample package", experience_type: "birthday", total_amount: 6000,
+      special_request: "Partner: Demo Partner\nCake: Yes\nFood preference: Regular\nCustomer note: Test only",
+    })
+    const ok = await sendWhatsAppText(phone, message, city)
+    console.info("WhatsApp self-test", city, ok ? "accepted (delivery unverified)" : "failed")
+    return ok ? { ok } : { ok, error: "WhatsApp did not accept the test. Check pairing or server logs." }
+  } catch {
+    return { ok: false, error: "Could not test WhatsApp. Check permissions or connection." }
   }
 }

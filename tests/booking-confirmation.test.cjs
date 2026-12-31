@@ -107,7 +107,7 @@ async function exercise(outlet, food, legacy = false, failCustomer = false, lead
   const route = load("app/api/bookings/route.ts", mocks)
   const form = {
     name:fixture.customer_name, partner:"Demo Partner", city:"Sample City", food, phone:fixture.customer_phone,
-    cake:"Chocolate", guests:2, date:fixture.booking_date, moment:"birthday", outlet,
+    cake:"Chocolate", customerNote:"Bringing a child", guests:2, date:fixture.booking_date, moment:"birthday", outlet,
     packageId:"12345678-1234-4123-8123-123456789123", slot:getWebsiteBookingSlots(outlet).find(slot => slot.label.startsWith("7:00 PM")).label,
   }
   if (leadFlow) {
@@ -145,10 +145,12 @@ async function exercise(outlet, food, legacy = false, failCustomer = false, lead
   for (const m of sent) {
     assert.equal(m.city, outlet)
     if (m.phone === form.phone) {
-      assert.match(m.text, /^🎉 Congratulations! 🎉/)
-      for (const detail of ["Booking Details", "Date: 21 December 2030", "Client Name: Demo Guest and Demo Partner",
+      assert.match(m.text, /^Hi Demo Guest,\n\nYour celebration booking at /)
+      assert.ok(m.text.includes(OUTLET_INFO[outlet].name + ", " + outlet + " is CONFIRMED!"))
+      if (!leadFlow) assert.ok(m.text.includes("Note: Bringing a child"))
+      for (const detail of ["Date: 21 December 2030", "Client Name: Demo Guest and Demo Partner",
         "Package: ₹5,700 (Demo Setup)", "Time: 7:00 PM - 10:00 PM", "Cake: Chocolate", "Occasion: Birthday",
-        "Food: " + food, "Phone: 9000000000", "Reminder: Please call 15 minutes before"]) assert.ok(m.text.includes(detail), detail)
+        "Food: " + food, "Phone: 9000000000", "Reminder: Please call us 15 minutes before"]) assert.ok(m.text.includes(detail), detail)
       assert.doesNotMatch(m.text, /Internal only|Customer City:|Guests:|Amount paid:|Booking reference:|TEST-001|\{\w+\}/)
     } else verify(m.text, outlet, food)
   }
@@ -217,4 +219,30 @@ test("compact confirmation includes only explicit customer note and never intern
   assert.match(text, /Note: Bringing a child/)
   assert.doesNotMatch(text, /Internal only|Booking reference:|Customer City:|Guests:|Amount paid:/)
   assert.match(text, /Cake: Not specified/)
+})
+
+test("connection test is manager-only and targets only the outlet's paired number", async () => {
+  const sent = []
+  let role = { role: "manager", outlet_access: "Surat", is_active: true }
+  const db = {
+    auth: { getUser: async () => ({ data: { user: { id: "manager" } } }) },
+    from() { return { select() { return this }, eq() { return this }, maybeSingle() { return {data: role} } } },
+  }
+  const { testWhatsAppConnection } = load("lib/actions/whatsapp.ts", {
+    "@/lib/supabase/server": { createClient: async () => db },
+    "@/lib/whatsapp-hostinger": {
+      whatsappOutlet(city) { if (!["Surat", "Vadodara"].includes(city)) throw Error("invalid outlet"); return city },
+      hostingerWhatsAppAvailable: () => true,
+      hostingerSession: () => ({ status: "PAIRED", phoneNumber: "919000000000" }),
+    },
+    "@/lib/whatsapp-messages": { async sendWhatsAppText(phone, text, outlet) { sent.push({ phone, text, outlet }); return true } },
+  })
+  assert.equal((await testWhatsAppConnection("Vadodara")).ok, false)
+  assert.equal((await testWhatsAppConnection("Surat")).ok, true)
+  role = { ...role, role: "staff" }
+  assert.equal((await testWhatsAppConnection("Surat")).ok, false)
+  assert.equal(sent.length, 1)
+  assert.equal(sent[0].phone, "919000000000")
+  assert.equal(sent[0].outlet, "Surat")
+  assert.match(sent[0].text, /^CRM CONNECTION TEST — NO BOOKING CREATED/)
 })
